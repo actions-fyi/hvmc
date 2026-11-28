@@ -350,7 +350,7 @@ Coordinator side (leader):
 
 ## 5. CRDs (`hvmc.fax.fyi/v1alpha1`, cluster-scoped)
 
-Secrets referenced by cluster-scoped objects live in the release namespace. The chart renders HostConfig from `values.hostConfig` into ConfigMap `hvmc-hostconfig`, and the coordinator applies it (§11). VM and agent names are DNS-1123 labels (§4.6). A VM name must differ from every agent name (CEL rule on `spec`): the VM's guest agent is named after it, and agents are keyed by name (bootstrap token Secret, Service, status entry).
+Secrets referenced by cluster-scoped objects live in the release namespace. The chart renders HostConfig from `values.hostConfig` into ConfigMap `hvmc-hostconfig`, and the coordinator applies it (§11). VM and agent names are DNS-1123 labels (§4.6). VM names are at most 52 characters, so that the guest agent's Service `hvmc-guest-<vm>` stays a DNS label (§4.7), and a VM name must differ from every agent name (CEL rule on `spec`): the VM's guest agent is named after it, and agents are keyed by name (bootstrap token Secret, Service, status entry).
 
 **HostConfig** (singleton named `default`):
 ```yaml

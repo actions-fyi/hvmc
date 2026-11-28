@@ -259,10 +259,12 @@ spec:
                       type: string
                     name:
                       description: |-
-                        name is the Hyper-V VM name; it also names the VM's guest agent and
-                        its bootstrap token Secret (hvmc-bootstrap-<name>). A DNS-1123 label,
-                        so it is used in object names as is.
-                      maxLength: 63
+                        name is the Hyper-V VM name; it also names the VM's guest agent, its
+                        bootstrap token Secret (hvmc-bootstrap-<name>) and its Service
+                        (hvmc-guest-<name>). A DNS-1123 label, so it is used in object names as
+                        is; at most 52 characters, so that the Service name stays a 63-character
+                        DNS label.
+                      maxLength: 52
                       minLength: 1
                       pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
                       type: string
