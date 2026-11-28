@@ -3,6 +3,7 @@ package agentclient_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"sync"
 	"testing"
@@ -232,6 +233,19 @@ func TestServiceEntriesPublishesEveryAgent(t *testing.T) {
 		if diff := cmp.Diff(want, e.addrs(name)); diff != "" {
 			t.Errorf("%s addresses (-want +got):\n%s", name, diff)
 		}
+	}
+}
+
+func TestServiceEntriesCapAddresses(t *testing.T) {
+	e := newEntriesEnv(t)
+	var many []string
+	for i := range agentclient.MaxAgentAddresses + 4 {
+		many = append(many, fmt.Sprintf("192.0.2.%d", 100+i))
+	}
+	e.dns.set("vm-b.example.com", many...)
+	must(t, e.entries.Reconcile(e.ctx, entriesHostConfig()))
+	if got := e.addrs("hvmc-guest-vm-b"); !cmp.Equal(got, many[:agentclient.MaxAgentAddresses]) {
+		t.Errorf("vm-b addresses = %v, want the first %d", got, agentclient.MaxAgentAddresses)
 	}
 }
 

@@ -41,6 +41,10 @@ const (
 	PortMetrics = "metrics"
 	// DefaultMetricsPort is the agents' plain-HTTP health and metrics port.
 	DefaultMetricsPort int32 = 9090
+	// MaxAgentAddresses caps the addresses of one agent's EndpointSlice:
+	// the first ones in sorted order are kept. An agent is one machine; the
+	// cap only bounds what a DNS answer can put into the slice.
+	MaxAgentAddresses = 16
 )
 
 // ServiceName returns the name of an agent's Service and EndpointSlice:
@@ -221,7 +225,8 @@ func endpointConditions(state ledger.AgentState) (ready, serving bool) {
 }
 
 // addresses returns the agent's IPv4 addresses, sorted, without loopback
-// and link-local ones (EndpointSlices refuse them). When none can be
+// and link-local ones (EndpointSlices refuse them), at most
+// MaxAgentAddresses. When none can be
 // determined, it returns the last addresses it found for the agent with the
 // error.
 func (s *ServiceEntries) addresses(ctx context.Context, ep Endpoint) ([]string, error) {
@@ -267,7 +272,7 @@ func (s *ServiceEntries) resolve(ctx context.Context, ep Endpoint) ([]string, er
 	if len(out) == 0 {
 		return nil, fmt.Errorf("%s has no usable IPv4 address (loopback and link-local are not allowed)", host)
 	}
-	return out, nil
+	return out[:min(len(out), MaxAgentAddresses)], nil
 }
 
 func systemLookupIP(ctx context.Context, host string) ([]net.IP, error) {

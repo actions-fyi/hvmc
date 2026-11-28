@@ -323,7 +323,16 @@ Linux (systemd-based distributions; CI tests on Ubuntu LTS):
 ### 4.7 Service entries in Kubernetes
 
 Every agent is addressable in-cluster under a stable name, and its endpoint readiness reflects its health:
-- The coordinator manages a selectorless Service plus EndpointSlice per agent (`hvmc-host-agent`, `hvmc-guest-<vm>`), label `endpointslice.kubernetes.io/managed-by: hvmc.fax.fyi`, `addressType: IPv4`, ports `grpc` 9443 and `metrics` 9090, endpoint `conditions.ready/serving` set from the health tracker (§4.8). Addresses are derived and kept current by the coordinator: for a VM mapped to a node, the Node's `InternalIP`; otherwise resolved from the agent's `dnsName`; `address` is an optional override. Every Service and EndpointSlice carries `hvmc.fax.fyi/agent: <name>` and an owner reference to HostConfig `default`; those of agents HostConfig no longer declares are deleted. Addresses are IPv4: `dnsName`s are re-resolved every 5 s, loopback and link-local addresses (which EndpointSlices refuse) are dropped, and an agent whose address cannot be determined keeps its last addresses. Endpoint conditions: `Ready` → ready and serving; `Degraded` → serving only (the agent still answers, so its metrics are scraped); `Unreachable` and `Unknown` → neither (`internal/agentclient`, `ServiceEntries`).
+- The coordinator manages a selectorless Service plus EndpointSlice per agent (`hvmc-host-agent`, `hvmc-guest-<vm>`), label `endpointslice.kubernetes.io/managed-by: hvmc.fax.fyi`, `addressType: IPv4`, ports `grpc` 9443 and `metrics` 9090, endpoint `conditions.ready/serving` set from the health tracker (§4.8). Addresses are derived and kept current by the coordinator: for a VM mapped to a node, the Node's `InternalIP`; otherwise resolved from the agent's `dnsName`; `address` is an optional override.
+- Every Service and EndpointSlice carries `hvmc.fax.fyi/agent: <name>` and an owner reference to HostConfig `default`; those of agents HostConfig no longer declares are deleted (`internal/agentclient`, `ServiceEntries`, leader only). Service names are DNS labels of at most 63 characters, so VM names are limited to 52 (63 − `hvmc-guest-`, §5); EndpointSlice and Secret names are DNS subdomains and not limited further.
+- Addresses are IPv4: `dnsName`s are re-resolved every 5 s, loopback and link-local addresses (which EndpointSlices refuse) are dropped, at most 16 addresses per agent are kept (the first in sorted order), and an agent whose address cannot be determined keeps its last addresses.
+- Endpoint conditions (`terminating` is not set):
+
+  | Agent state | `ready` | `serving` |
+  |---|---|---|
+  | `Ready` | true | true |
+  | `Degraded` | false | true (the agent still answers, so its metrics are scraped) |
+  | `Unreachable`, `Unknown` | false | false |
 - A `ServiceMonitor` (when `metrics.serviceMonitor.enabled`) scrapes the `metrics` port of every Service in the release namespace labelled `hvmc.fax.fyi/metrics=true`: the chart's `hvmc-metrics` (coordinator) and every agent Service, which the coordinator labels that way.
 
 ### 4.8 Health mechanism
