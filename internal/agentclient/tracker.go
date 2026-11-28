@@ -338,10 +338,14 @@ func NewTracker(opts TrackerOptions) *Tracker {
 // agents start in Unknown, agents no longer declared are dropped (their
 // ledger state becomes Unknown). Errors resolving an agent's address are
 // returned; that agent stays tracked and turns Unreachable. A HostConfig
-// with more than one host agent is refused with ErrSeveralHostAgents and
-// changes nothing: the ledger, and the tracker's VM list, cover one host.
+// with more than one host agent (ErrSeveralHostAgents) or with agents that
+// share a name (ErrDuplicateAgent, as Pool.Sync) is refused and changes
+// nothing: the ledger, and the tracker's VM list, cover one host.
 func (t *Tracker) Configure(ctx context.Context, hc *v1alpha1.HostConfig) error {
 	eps := Endpoints(hc)
+	if err := checkNames(eps); err != nil {
+		return err
+	}
 	var hosts []string
 	for _, ep := range eps {
 		if ep.Role == RoleHost {
