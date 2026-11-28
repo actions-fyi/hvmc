@@ -89,7 +89,10 @@ const (
 )
 
 // HostConfigSpec declares the Hyper-V host, its agents and the VMs the ledger
-// manages (DESIGN §5).
+// manages (DESIGN §5). A VM name also names the VM's guest agent, so it must
+// differ from every agent name (they share bootstrap token Secrets, agent
+// Services and status entries by name).
+// +kubebuilder:validation:XValidation:rule="!has(self.vms) || !has(self.agents) || self.vms.all(v, self.agents.all(a, a.name != v.name))",message="a VM must not have the name of an agent"
 type HostConfigSpec struct {
 	// capacity is the host memory the ledger may hand out. 0 reads the
 	// physical memory reported by the host agent.

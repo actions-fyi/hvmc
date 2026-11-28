@@ -359,6 +359,10 @@ spec:
                 - name
                 x-kubernetes-list-type: map
             type: object
+            x-kubernetes-validations:
+            - message: a VM must not have the name of an agent
+              rule: '!has(self.vms) || !has(self.agents) || self.vms.all(v, self.agents.all(a,
+                a.name != v.name))'
           status:
             description: status is the observed state, written by the coordinator.
             properties:

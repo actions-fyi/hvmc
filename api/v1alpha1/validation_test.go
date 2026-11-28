@@ -306,6 +306,18 @@ func TestHostConfigValidation(t *testing.T) {
 			return hc
 		}},
 
+		// VM names name guest agents, so they differ from agent names
+		{name: "vm named like the host agent", want: "a VM must not have the name of an agent", obj: func() *v1alpha1.HostConfig {
+			v := windowsVM(v1alpha1.VMModeStatic)
+			v.Name = "host"
+			return withVM(v)
+		}},
+		{name: "vm named unlike the host agent", obj: func() *v1alpha1.HostConfig {
+			v := windowsVM(v1alpha1.VMModeStatic)
+			v.Name = "host-vm"
+			return withVM(v)
+		}},
+
 		// VM and agent names are DNS-1123 labels
 		{name: "vm name label", obj: func() *v1alpha1.HostConfig {
 			v := windowsVM(v1alpha1.VMModeStatic)
