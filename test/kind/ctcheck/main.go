@@ -4,6 +4,9 @@
 //	ctcheck installed   -namespace NS   every coordinator replica Ready, one
 //	                                    leader pod, HostConfig Ready with its
 //	                                    agents Ready
+//	ctcheck leader      -namespace NS   print the leader pod, the Lease
+//	                                    holder and its transitions, to
+//	                                    compare across a helm upgrade
 //	ctcheck uninstalled -namespace NS   no hvmc object is left: no CRD, no
 //	                                    cluster-scoped object and nothing in
 //	                                    NS (Events excepted: the API server
@@ -23,6 +26,7 @@ import (
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
+	coordinationv1 "k8s.io/api/coordination/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -62,7 +66,9 @@ func main() {
 		fmt.Fprintf(os.Stderr, "ctcheck %s: %v\n", mode, err)
 		os.Exit(1)
 	}
-	fmt.Printf("ctcheck %s: ok\n", mode)
+	if mode != "leader" { // its output is compared verbatim
+		fmt.Printf("ctcheck %s: ok\n", mode)
+	}
 }
 
 func run(mode, ns string, timeout time.Duration) error {
@@ -73,7 +79,7 @@ func run(mode, ns string, timeout time.Duration) error {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	switch mode {
-	case "installed":
+	case "installed", "leader":
 		scheme := runtime.NewScheme()
 		if err := clientgoscheme.AddToScheme(scheme); err != nil {
 			return err
@@ -84,6 +90,9 @@ func run(mode, ns string, timeout time.Duration) error {
 		c, err := client.New(rc, client.Options{Scheme: scheme})
 		if err != nil {
 			return err
+		}
+		if mode == "leader" {
+			return eventually(ctx, func() error { return leader(ctx, c, ns) })
 		}
 		return eventually(ctx, func() error { return installed(ctx, c, ns) })
 	case "uninstalled":
@@ -130,6 +139,32 @@ func installed(ctx context.Context, c client.Client, ns string) error {
 			return fmt.Errorf("agent %s is %q, want Ready", a.Name, a.State)
 		}
 	}
+	return nil
+}
+
+// leader prints "<pod> <holderIdentity> <leaseTransitions>" once exactly
+// one pod is labelled leader and the Lease has a holder.
+func leader(ctx context.Context, c client.Client, ns string) error {
+	var pods corev1.PodList
+	if err := c.List(ctx, &pods, client.InNamespace(ns), client.MatchingLabels{leaderLabel: "true"}); err != nil {
+		return err
+	}
+	if len(pods.Items) != 1 {
+		return fmt.Errorf("%d pods labelled %s=true, want 1", len(pods.Items), leaderLabel)
+	}
+	var lease coordinationv1.Lease
+	if err := c.Get(ctx, client.ObjectKey{Namespace: ns, Name: deployment}, &lease); err != nil {
+		return err
+	}
+	holder := lease.Spec.HolderIdentity
+	if holder == nil || *holder == "" {
+		return fmt.Errorf("lease %s has no holder", deployment)
+	}
+	var transitions int32
+	if lease.Spec.LeaseTransitions != nil {
+		transitions = *lease.Spec.LeaseTransitions
+	}
+	fmt.Printf("%s %s %d\n", pods.Items[0].Name, *holder, transitions)
 	return nil
 }
 

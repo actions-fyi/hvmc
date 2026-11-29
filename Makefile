@@ -125,8 +125,11 @@ ct-lint: $(CT_DIR)/venv/.installed ## Run chart-testing lint (yamllint, yamale, 
 # and checked against its SHA-256.
 KIND_CLUSTER    ?= ct
 CT_NAMESPACE    ?= ct-release
+# A version bump must update KUBECTL_SHA256 too (from the release's
+# kubectl.sha256); the download fails closed until it does.
+# renovate: datasource=github-releases depName=kubernetes/kubernetes
 KUBECTL_VERSION := v1.36.1
-KUBECTL_SHA256  := 629d3f410e09bf49b64ae7079f7f0bda1191efed311f7d37fdbab0ad5b0ec2b7
+KUBECTL_SHA256  :=629d3f410e09bf49b64ae7079f7f0bda1191efed311f7d37fdbab0ad5b0ec2b7
 
 $(CT_DIR)/bin/kubectl:
 	@mkdir -p $(CT_DIR)/bin
@@ -143,7 +146,7 @@ kind-down: ## Delete the kind cluster.
 	$(TOOL) kind delete cluster --name $(KIND_CLUSTER)
 
 .PHONY: ct-install
-ct-install: $(CT_DIR)/venv/.installed $(CT_DIR)/bin/kubectl ## Install, check and uninstall the chart on the kind cluster (devFakeAgents).
+ct-install: $(CT_DIR)/venv/.installed $(CT_DIR)/bin/kubectl ## Install, check, upgrade and uninstall the chart on the kind cluster (devFakeAgents).
 	@printf '#!/bin/sh\nexec %s "$$@"\n' '$(HELM)' >$(CT_DIR)/bin/helm && chmod +x $(CT_DIR)/bin/helm
 	@set -eu; export PATH="$(CT_DIR)/bin:$(CT_DIR)/venv/bin:$$PATH"; \
 	img="$$(KO_DOCKER_REPO=kind.local/hvmc KIND_CLUSTER_NAME=$(KIND_CLUSTER) VERSION=$(VERSION) \
@@ -154,6 +157,14 @@ ct-install: $(CT_DIR)/venv/.installed $(CT_DIR)/bin/kubectl ## Install, check an
 		--helm-extra-args "--atomic --timeout 300s" \
 		--helm-extra-set-args "--set=devFakeAgents=true --set=image.repository=$$repo --set=image.tag=$$tag --set=image.pullPolicy=Never"; \
 	$(GO) run ./test/kind/ctcheck installed -namespace $(CT_NAMESPACE); \
+	before="$$($(GO) run ./test/kind/ctcheck leader -namespace $(CT_NAMESPACE))"; \
+	for r in $$(helm list -n $(CT_NAMESPACE) -q); do \
+		helm upgrade -n $(CT_NAMESPACE) "$$r" $(CHART) --reuse-values --set=hostConfig.defaultMargin=1Gi --atomic --wait --timeout 300s; \
+	done; \
+	$(GO) run ./test/kind/ctcheck installed -namespace $(CT_NAMESPACE); \
+	after="$$($(GO) run ./test/kind/ctcheck leader -namespace $(CT_NAMESPACE))"; \
+	echo "leader before upgrade: $$before, after: $$after"; \
+	test "$$before" = "$$after" || { echo "helm upgrade moved the leader or reset the Lease" >&2; exit 1; }; \
 	for r in $$(helm list -n $(CT_NAMESPACE) -q); do helm uninstall -n $(CT_NAMESPACE) --wait --timeout 300s "$$r"; done; \
 	$(GO) run ./test/kind/ctcheck uninstalled -namespace $(CT_NAMESPACE)
 

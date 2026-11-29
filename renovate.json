@@ -3,5 +3,15 @@
   "extends": [
     "github>actions-fyi/.github",
     "config:recommended"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Makefile versions annotated with '# renovate: datasource=... depName=...' on the line above.",
+      "managerFilePatterns": ["/(^|/)Makefile$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\S+\\s*[:?]?=\\s*(?<currentValue>\\S+)"
+      ]
+    }
   ]
 }
