@@ -32,7 +32,7 @@ func newInstallEnv(t *testing.T, readyStatus int) *installEnv {
 	readyz := newReadyzServer(t, readyStatus)
 	dir := t.TempDir()
 	return &installEnv{
-		t: t, enroll: newEnrollEndpoint(t, 9443, readyz.port), readyz: readyz,
+		t: t, enroll: newEnrollEndpoint(t, caClock{}, 9443, readyz.port), readyz: readyz,
 		paths: agent.Paths{Config: filepath.Join(dir, "etc", "agent.yaml"), State: filepath.Join(dir, "state")},
 		out:   &strings.Builder{},
 	}
@@ -311,7 +311,7 @@ func TestInstallRefusesBrokenEnrollment(t *testing.T) {
 			return errors.Join(os.Remove(p.Serving()), os.Remove(p.CA()))
 		}},
 		{"foreign CA", func(p agent.Paths) error {
-			other := newEnrollEndpoint(t, 9443, 9090)
+			other := newEnrollEndpoint(t, caClock{}, 9443, 9090)
 			return os.WriteFile(p.CA(), other.CA.CertPEM(), 0o600)
 		}},
 	} {
