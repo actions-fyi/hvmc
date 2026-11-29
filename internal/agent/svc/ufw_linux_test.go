@@ -48,6 +48,8 @@ func TestUFWRuleArgs(t *testing.T) {
 		{Name: "mixed", Port: 1, RemoteAddresses: []string{"10.0.0.1-2001:db8::1"}},
 		{Name: "cidr range", Port: 1, RemoteAddresses: []string{"10.0.0.0/8-10.0.0.9"}},
 		{Name: "empty", Port: 1, RemoteAddresses: []string{""}},
+		{Name: "zone", Port: 1, RemoteAddresses: []string{"fe80::1%eth0"}},
+		{Name: "zoned range", Port: 1, RemoteAddresses: []string{"fe80::1%eth0-fe80::9%eth0"}},
 		// Each range expands to 46 prefixes: 92 rules, over the cap.
 		{Name: "too many", Port: 1, RemoteAddresses: []string{"10.0.0.1-10.255.255.254", "11.0.0.1-11.255.255.254"}},
 	} {

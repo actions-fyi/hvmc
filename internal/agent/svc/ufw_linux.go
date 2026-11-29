@@ -210,8 +210,10 @@ func ufwSources(addrs []string) ([]netip.Prefix, error) {
 	return out, nil
 }
 
+// parseSource refuses an IPv6 zone as validRemoteAddress does: a zoned
+// address has no prefix form ufw would accept.
 func parseSource(s string) ([]netip.Prefix, error) {
-	if a, err := netip.ParseAddr(s); err == nil {
+	if a, ok := firewallAddr(s); ok {
 		return []netip.Prefix{netip.PrefixFrom(a, a.BitLen())}, nil
 	}
 	if p, err := netip.ParsePrefix(s); err == nil {
@@ -219,9 +221,9 @@ func parseSource(s string) ([]netip.Prefix, error) {
 	}
 	from, to, ok := strings.Cut(s, "-")
 	if ok {
-		a, err1 := netip.ParseAddr(from)
-		b, err2 := netip.ParseAddr(to)
-		if err1 == nil && err2 == nil && a.Is4() == b.Is4() && !b.Less(a) {
+		a, okA := firewallAddr(from)
+		b, okB := firewallAddr(to)
+		if okA && okB && a.Is4() == b.Is4() && !b.Less(a) {
 			return rangePrefixes(a, b), nil
 		}
 	}
