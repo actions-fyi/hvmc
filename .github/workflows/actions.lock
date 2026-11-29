@@ -13,6 +13,8 @@ workflows:
     '.github/workflows/codeql.yml': []
     '.github/workflows/coverage.yml': []
     '.github/workflows/flowpact.yml': []
+    '.github/workflows/go.yml': []
+    '.github/workflows/gofix.yml': []
     '.github/workflows/label-sync.yml': []
     '.github/workflows/pr-metadata.yml': []
     '.github/workflows/renovate.yml': []
