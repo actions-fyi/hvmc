@@ -208,19 +208,27 @@ func addrPort(addr string) (int, error) {
 }
 
 func validRemoteAddress(s string) bool {
-	if _, err := netip.ParseAddr(s); err == nil {
+	if _, ok := firewallAddr(s); ok {
 		return true
 	}
-	if _, err := netip.ParsePrefix(s); err == nil {
+	if _, err := netip.ParsePrefix(s); err == nil { // never zoned
 		return true
 	}
 	from, to, ok := strings.Cut(s, "-")
 	if !ok {
 		return false
 	}
-	a, err1 := netip.ParseAddr(from)
-	b, err2 := netip.ParseAddr(to)
-	return err1 == nil && err2 == nil && a.Is4() == b.Is4() && !b.Less(a)
+	a, okA := firewallAddr(from)
+	b, okB := firewallAddr(to)
+	return okA && okB && a.Is4() == b.Is4() && !b.Less(a)
+}
+
+// firewallAddr parses an IP address the firewall accepts: an IPv6 zone
+// (fe80::1%eth0) is refused, because New-NetFirewallRule may reject it
+// after the service is already configured.
+func firewallAddr(s string) (netip.Addr, bool) {
+	a, err := netip.ParseAddr(s)
+	return a, err == nil && a.Zone() == ""
 }
 
 // healthURL is the /readyz URL of the agent's health server on this
