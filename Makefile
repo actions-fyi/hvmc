@@ -153,7 +153,7 @@ ct-install: $(CT_DIR)/venv/.installed $(CT_DIR)/bin/kubectl ## Install, check, u
 		$(TOOL) ko build --bare --platform=linux/amd64 ./cmd/hvmc)"; \
 	echo "image: $$img"; ref="$${img%@*}"; repo="$${ref%:*}"; tag="$${ref##*:}"; \
 	kubectl create namespace $(CT_NAMESPACE) --dry-run=client -o yaml | kubectl apply -f -; \
-	ct install --config hack/chart-testing/ct.yaml --namespace $(CT_NAMESPACE) --skip-clean-up \
+	$(TOOL) ct install --config hack/chart-testing/ct.yaml --namespace $(CT_NAMESPACE) --skip-clean-up \
 		--helm-extra-args "--atomic --timeout 300s" \
 		--helm-extra-set-args "--set=devFakeAgents=true --set=image.repository=$$repo --set=image.tag=$$tag --set=image.pullPolicy=Never"; \
 	$(GO) run ./test/kind/ctcheck installed -namespace $(CT_NAMESPACE); \
