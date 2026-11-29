@@ -57,6 +57,10 @@ spec:
             {{- with .Values.pki.existingCASecret }}
             - --existing-ca-secret={{ . }}
             {{- end }}
+            {{- if .Values.devFakeAgents }}
+            # DEV/CI ONLY: simulated agents (values.devFakeAgents).
+            - --dev-fake-agents
+            {{- end }}
           env:
             # The leader labels its own pod (DESIGN §6).
             - name: POD_NAME

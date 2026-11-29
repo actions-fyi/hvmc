@@ -225,10 +225,12 @@ rules:
   - apiGroups: [""]
     resources: [pods]
     verbs: [get, list, watch, patch]
-  # Leader election (DESIGN §6).
+  # Leader election (DESIGN §6) on the chart's Lease, which the coordinator
+  # only updates.
   - apiGroups: [coordination.k8s.io]
     resources: [leases]
-    verbs: [get, list, watch, create, update, patch]
+    resourceNames: [hvmc-coordinator]
+    verbs: [get, update]
 ---
 # Source: hvmc/templates/rbac.yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -471,3 +473,18 @@ spec:
                 port:
                   name: http
       host: "hvmc.example.com"
+---
+# Source: hvmc/templates/lease.yaml
+apiVersion: coordination.k8s.io/v1
+kind: Lease
+metadata:
+  name: hvmc-coordinator
+  namespace: hvmc
+  labels:
+    helm.sh/chart: hvmc-0.0.0-dev
+    app.kubernetes.io/name: hvmc
+    app.kubernetes.io/instance: hvmc
+    app.kubernetes.io/version: "0.0.0-dev"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: hvmc
+    app.kubernetes.io/component: coordinator

@@ -137,3 +137,11 @@ tolerations: []
 # Empty: spread the replicas over nodes where possible (preferred
 # anti-affinity on kubernetes.io/hostname).
 affinity: {}
+
+# DEV/CI ONLY. true runs simulated in-process agents in the coordinator
+# instead of connecting to the agents in hostConfig, so the chart can be
+# installed on a cluster without a Hyper-V host (`ct install` on kind). No
+# agent is authenticated and no real memory is managed: never enable it in
+# production. ConfigMap hvmc-dev-scenario (key scenario.yaml, the format of
+# internal/fake) replaces the simulation derived from hostConfig.
+devFakeAgents: false

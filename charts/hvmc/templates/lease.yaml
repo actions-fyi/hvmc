@@ -1,0 +1,12 @@
+{{- /*
+The coordinator's leader election Lease (DESIGN §6). The chart creates it and
+the coordinator only updates it, so helm uninstall removes it and no replica
+that is still shutting down can create it again (DESIGN §11).
+*/ -}}
+apiVersion: coordination.k8s.io/v1
+kind: Lease
+metadata:
+  name: hvmc-coordinator
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "hvmc.coordinator.labels" . | nindent 4 }}
