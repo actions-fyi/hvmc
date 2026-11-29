@@ -74,6 +74,37 @@ jobs:
           git archive FETCH_HEAD | tar -x -C "$against"
           make proto-breaking BUF_AGAINST="$against"
 
+  ct-install:
+    # The chart on a real cluster (DESIGN §11, §12): kind, the image built
+    # with ko into kind (never pushed), the coordinator with devFakeAgents.
+    # Checks 2 Ready replicas and one leader, then that helm uninstall
+    # leaves no hvmc object. Scheduling onto VMs is added in M3.
+    name: ct install (kind)
+    runs-on: ubuntu-24.04-firewall
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+      - name: kind cluster
+        run: make kind-up
+      - name: ct install (devFakeAgents)
+        run: make ct-install
+      - name: Diagnostics
+        if: failure()
+        run: |
+          kubectl=bin/ct/bin/kubectl
+          test -x "$kubectl" || exit 0
+          "$kubectl" get all,leases,configmaps,secrets -A -o wide || true
+          "$kubectl" get hostconfigs -o yaml || true
+          "$kubectl" -n ct-release describe pods || true
+          "$kubectl" -n ct-release logs -l app.kubernetes.io/component=coordinator --all-containers --prefix --tail=300 || true
+          "$kubectl" get events -A --sort-by=.lastTimestamp | tail -100 || true
+
   windows:
     name: windows (test)
     runs-on: windows-2025

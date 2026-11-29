@@ -118,6 +118,45 @@ ct-lint: $(CT_DIR)/venv/.installed ## Run chart-testing lint (yamllint, yamale, 
 			--lint-conf "$$etc/lintconf.yaml" --chart-yaml-schema "$$etc/chart_schema.yaml" \
 			--helm-lint-extra-args "--strict --kube-version $(HELM_KUBE_VERSION)"
 
+# ct install on a kind cluster (DESIGN §11, §12): the image is built with ko
+# straight into kind and never pushed; the coordinator runs with
+# devFakeAgents. kind and its node image are pinned by tools/go.mod (kind's
+# default image, by digest); ct needs kubectl, downloaded at a pinned version
+# and checked against its SHA-256.
+KIND_CLUSTER    ?= ct
+CT_NAMESPACE    ?= ct-release
+KUBECTL_VERSION := v1.36.1
+KUBECTL_SHA256  := 629d3f410e09bf49b64ae7079f7f0bda1191efed311f7d37fdbab0ad5b0ec2b7
+
+$(CT_DIR)/bin/kubectl:
+	@mkdir -p $(CT_DIR)/bin
+	curl -fsSL -o $@.tmp https://dl.k8s.io/release/$(KUBECTL_VERSION)/bin/linux/amd64/kubectl
+	echo "$(KUBECTL_SHA256)  $@.tmp" | sha256sum -c -
+	chmod +x $@.tmp && mv $@.tmp $@
+
+.PHONY: kind-up
+kind-up: ## Create the kind cluster for ct-install.
+	$(TOOL) kind create cluster --name $(KIND_CLUSTER) --wait 180s
+
+.PHONY: kind-down
+kind-down: ## Delete the kind cluster.
+	$(TOOL) kind delete cluster --name $(KIND_CLUSTER)
+
+.PHONY: ct-install
+ct-install: $(CT_DIR)/venv/.installed $(CT_DIR)/bin/kubectl ## Install, check and uninstall the chart on the kind cluster (devFakeAgents).
+	@printf '#!/bin/sh\nexec %s "$$@"\n' '$(HELM)' >$(CT_DIR)/bin/helm && chmod +x $(CT_DIR)/bin/helm
+	@set -eu; export PATH="$(CT_DIR)/bin:$(CT_DIR)/venv/bin:$$PATH"; \
+	img="$$(KO_DOCKER_REPO=kind.local/hvmc KIND_CLUSTER_NAME=$(KIND_CLUSTER) VERSION=$(VERSION) \
+		$(TOOL) ko build --bare --platform=linux/amd64 ./cmd/hvmc)"; \
+	echo "image: $$img"; ref="$${img%@*}"; repo="$${ref%:*}"; tag="$${ref##*:}"; \
+	kubectl create namespace $(CT_NAMESPACE) --dry-run=client -o yaml | kubectl apply -f -; \
+	ct install --config hack/chart-testing/ct.yaml --namespace $(CT_NAMESPACE) --skip-clean-up \
+		--helm-extra-args "--atomic --timeout 300s" \
+		--helm-extra-set-args "--set=devFakeAgents=true --set=image.repository=$$repo --set=image.tag=$$tag --set=image.pullPolicy=Never"; \
+	$(GO) run ./test/kind/ctcheck installed -namespace $(CT_NAMESPACE); \
+	for r in $$(helm list -n $(CT_NAMESPACE) -q); do helm uninstall -n $(CT_NAMESPACE) --wait --timeout 300s "$$r"; done; \
+	$(GO) run ./test/kind/ctcheck uninstalled -namespace $(CT_NAMESPACE)
+
 ##@ Build
 
 .PHONY: build
