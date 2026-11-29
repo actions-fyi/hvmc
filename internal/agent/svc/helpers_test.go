@@ -47,9 +47,12 @@ func testPolicy() policy.Policy {
 }
 
 // enrollEndpoint serves /v1/enroll like the coordinator's handler for one
-// agent with a single-use token: it signs the CSR with a test CA and
+// agent with a single-use token: it signs the CSR with a test CA on clk and
 // returns the given ports and, for a host, testPolicy. Its TLS certificate
-// is from the same CA, which the tests trust as RootCAs.
+// is from the same CA, which the tests trust as RootCAs. Unit tests pass
+// caClock (certificates valid from t0); the service round trip passes the
+// system clock, because the installed agent checks its certificate
+// against the real time.
 type enrollEndpoint struct {
 	URL         string
 	Fingerprint string
@@ -57,9 +60,9 @@ type enrollEndpoint struct {
 	used        atomic.Int32
 }
 
-func newEnrollEndpoint(t *testing.T, port, healthPort int) *enrollEndpoint {
+func newEnrollEndpoint(t *testing.T, clk pki.Clock, port, healthPort int) *enrollEndpoint {
 	t.Helper()
-	ca, err := pki.GenerateCA(pki.WithClock(caClock{}))
+	ca, err := pki.GenerateCA(pki.WithClock(clk))
 	if err != nil {
 		t.Fatal(err)
 	}

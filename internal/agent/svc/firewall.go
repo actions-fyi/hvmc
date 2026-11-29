@@ -22,6 +22,8 @@ type firewallParams struct {
 
 // firewallSetScript replaces the group's rules with params.rules, each an
 // inbound TCP allow rule for the agent's program and service on one port.
+// It removes the old rules before creating the new ones; a failure in
+// between leaves no rules, which re-running install restores.
 const firewallSetScript = `$ErrorActionPreference = 'Stop'
 $p = (@($input) -join [Environment]::NewLine) | ConvertFrom-Json
 $old = @(Get-NetFirewallRule -Group $p.group -ErrorAction SilentlyContinue)

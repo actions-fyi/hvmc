@@ -59,7 +59,8 @@ func TestServiceRoundTrip(t *testing.T) {
 		}
 	})
 	ufwBefore := ufwRules(t, p)
-	ep := newEnrollEndpoint(t, 9443, 9090)
+	// The running service checks its certificate against the real time.
+	ep := newEnrollEndpoint(t, agent.SystemClock(), 9443, 9090)
 	o := InstallOptions{
 		Role: agent.RoleGuest, Agent: "vm-1", Enroll: ep.URL, Token: testToken, CASHA256: ep.Fingerprint,
 		RootCAs: ep.CA.Pool(), Source: testBinary(t), Paths: paths, Defaults: paths, Clock: agent.SystemClock(),

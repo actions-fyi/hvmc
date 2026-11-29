@@ -306,6 +306,18 @@ func TestHostConfigValidation(t *testing.T) {
 			return hc
 		}},
 
+		// VM names name guest agents, so they differ from agent names
+		{name: "vm named like the host agent", want: "a VM must not have the name of an agent", obj: func() *v1alpha1.HostConfig {
+			v := windowsVM(v1alpha1.VMModeStatic)
+			v.Name = "host"
+			return withVM(v)
+		}},
+		{name: "vm named unlike the host agent", obj: func() *v1alpha1.HostConfig {
+			v := windowsVM(v1alpha1.VMModeStatic)
+			v.Name = "host-vm"
+			return withVM(v)
+		}},
+
 		// VM and agent names are DNS-1123 labels
 		{name: "vm name label", obj: func() *v1alpha1.HostConfig {
 			v := windowsVM(v1alpha1.VMModeStatic)
@@ -322,9 +334,15 @@ func TestHostConfigValidation(t *testing.T) {
 			v.Name = "docker host"
 			return withVM(v)
 		}},
-		{name: "vm name too long", want: "spec.vms[0].name: Too long", obj: func() *v1alpha1.HostConfig {
+		// at most 52 characters: the Service hvmc-guest-<name> is a DNS label
+		{name: "vm name 52 characters", obj: func() *v1alpha1.HostConfig {
 			v := windowsVM(v1alpha1.VMModeStatic)
-			v.Name = strings.Repeat("a", 64)
+			v.Name = strings.Repeat("a", 52)
+			return withVM(v)
+		}},
+		{name: "vm name 53 characters", want: "spec.vms[0].name: Too long: may not be more than 52", obj: func() *v1alpha1.HostConfig {
+			v := windowsVM(v1alpha1.VMModeStatic)
+			v.Name = strings.Repeat("a", 53)
 			return withVM(v)
 		}},
 		{name: "agent name with dot", want: "spec.agents[0].name: Invalid value", obj: func() *v1alpha1.HostConfig {

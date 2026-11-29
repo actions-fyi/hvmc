@@ -53,7 +53,8 @@ func TestServiceRoundTrip(t *testing.T) {
 		}
 	})
 	bin := buildBinary(t)
-	ep := newEnrollEndpoint(t, 9443, 9090)
+	// The running service checks its certificate against the real time.
+	ep := newEnrollEndpoint(t, agent.SystemClock(), 9443, 9090)
 	o := InstallOptions{
 		Role: agent.RoleHost, Agent: "hyperv-1", Enroll: ep.URL, Token: testToken, CASHA256: ep.Fingerprint,
 		RootCAs: ep.CA.Pool(), Source: bin, Paths: paths, Defaults: paths, Clock: agent.SystemClock(),

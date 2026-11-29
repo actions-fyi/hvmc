@@ -459,9 +459,9 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "Hyper-V VM name, a DNS-1123 label; it also names the guest agent and its Secret hvmc-bootstrap-<name>.",
+          "description": "Hyper-V VM name, a DNS-1123 label of at most 52 characters; it also names the guest agent, its Secret hvmc-bootstrap-<name> and its Service hvmc-guest-<name> (a 63-character DNS label).",
           "minLength": 1,
-          "maxLength": 63,
+          "maxLength": 52,
           "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
         },
         "node": {
