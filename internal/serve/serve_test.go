@@ -1,0 +1,231 @@
+package serve
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"k8s.io/apimachinery/pkg/api/meta"
+	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+	"github.com/matfax/hvmc/api/v1alpha1"
+	"github.com/matfax/hvmc/internal/agentclient"
+	"github.com/matfax/hvmc/internal/fake"
+	"github.com/matfax/hvmc/internal/ledger"
+	"github.com/matfax/hvmc/internal/pki"
+)
+
+func TestEnrollGateRefusesWithoutLeader(t *testing.T) {
+	var g enrollGate
+	rec := httptest.NewRecorder()
+	g.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost, pki.EnrollPath, strings.NewReader("{}")))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+		t.Errorf("Content-Type = %q", ct)
+	}
+	if rec.Header().Get("Retry-After") == "" {
+		t.Error("no Retry-After")
+	}
+	var resp pki.EnrollErrorResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil || resp.Error != errNotLeader {
+		t.Errorf("body = %q (%v)", rec.Body.String(), err)
+	}
+
+	// Once the leader sets a handler, requests reach it; clearing it
+	// refuses again.
+	g.set(&pki.EnrollHandler{})
+	rec = httptest.NewRecorder()
+	g.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, pki.EnrollPath, nil))
+	if rec.Code == http.StatusServiceUnavailable {
+		t.Error("gate with a handler answered 503")
+	}
+	g.set(nil)
+	rec = httptest.NewRecorder()
+	g.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost, pki.EnrollPath, nil))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("gate after set(nil) = %d, want 503", rec.Code)
+	}
+}
+
+func TestBuildStatus(t *testing.T) {
+	now := time.Now()
+	hc := &v1alpha1.HostConfig{ObjectMeta: metav1.ObjectMeta{Name: v1alpha1.HostConfigName, Generation: 3}}
+	snap := ledger.Snapshot{
+		Capacity: 60 << 30, HostFree: 20 << 30, Pool: 10 << 30, HostObservedAt: now,
+		Frozen: true, HostAgentState: ledger.AgentUnreachable,
+		VMs: []ledger.VMView{
+			{Name: "vm-a", Managed: true, Assigned: 8 << 30, Startup: 8 << 30, Floor: 5 << 30, Headroom: 1 << 30, State: ledger.VMReady, UsedKnown: true, Used: 3 << 30, Available: 5 << 30},
+			{Name: "vm-b", Managed: true, Assigned: 4 << 30, State: ledger.VMUnknown},
+			{Name: "unmanaged"},
+		},
+	}
+	agents := []agentclient.AgentStatus{
+		{Name: "vm-a", Role: agentclient.RoleGuest, State: ledger.AgentReady, Version: "v1", LastSeen: now, CertNotAfter: now.Add(time.Hour), CertificateValid: true},
+		{Name: "host", Role: agentclient.RoleHost, State: ledger.AgentUnreachable, Reason: "Unreachable", Policy: &agentclient.PolicyStatus{InSync: false, Active: "a", Desired: "b"}},
+		{Name: "vm-b", Role: agentclient.RoleGuest},
+	}
+	st := buildStatus(hc, snap, agents)
+
+	if st.ObservedGeneration != 3 {
+		t.Errorf("observedGeneration = %d", st.ObservedGeneration)
+	}
+	if h := st.ObservedHost; h.Capacity.Value() != 60<<30 || h.Free.Value() != 20<<30 || h.Pool.Value() != 10<<30 || h.ObservedAt == nil {
+		t.Errorf("observedHost = %+v", h)
+	}
+	if !meta.IsStatusConditionFalse(st.Conditions, v1alpha1.ConditionReady) || !meta.IsStatusConditionTrue(st.Conditions, v1alpha1.ConditionLedgerFrozen) {
+		t.Errorf("conditions with a frozen ledger = %+v", st.Conditions)
+	}
+	if c := meta.FindStatusCondition(st.Conditions, v1alpha1.ConditionReady); c.Reason != "HostAgentUnreachable" {
+		t.Errorf("Ready reason = %q", c.Reason)
+	}
+
+	checkAgentStatuses(t, st.Agents)
+	checkVMStatuses(t, st.VMs)
+
+	// An unchanged condition keeps its transition time.
+	hc.Status = st
+	old := meta.FindStatusCondition(st.Conditions, v1alpha1.ConditionReady).LastTransitionTime
+	time.Sleep(1100 * time.Millisecond)
+	again := buildStatus(hc, snap, agents)
+	if got := meta.FindStatusCondition(again.Conditions, v1alpha1.ConditionReady).LastTransitionTime; !got.Equal(&old) {
+		t.Errorf("lastTransitionTime moved from %v to %v without a change", old, got)
+	}
+}
+
+func TestHostConfigManifest(t *testing.T) {
+	u, err := hostConfigManifest([]byte("spec:\n  reserve: 4Gi\nstatus:\n  observedGeneration: 1\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.GetName() != v1alpha1.HostConfigName || u.GetKind() != "HostConfig" || u.GetAPIVersion() != v1alpha1.GroupVersion.String() {
+		t.Errorf("identity = %s %s %s", u.GetAPIVersion(), u.GetKind(), u.GetName())
+	}
+	if _, ok := u.Object["status"]; ok {
+		t.Error("status is applied")
+	}
+	for _, bad := range []string{
+		"spec:\n  bogus: 1\n",
+		"metadata:\n  name: other\n",
+		"apiVersion: v1\nkind: HostConfig\n",
+	} {
+		if _, err := hostConfigManifest([]byte(bad)); err == nil {
+			t.Errorf("manifest %q accepted", bad)
+		}
+	}
+}
+
+func TestLeaseRecord(t *testing.T) {
+	created := metav1.NewTime(time.Unix(1000, 0))
+	l := &v1alpha1.MemoryLease{
+		ObjectMeta: metav1.ObjectMeta{Name: "l-1", CreationTimestamp: created},
+		Spec: v1alpha1.MemoryLeaseSpec{
+			Owner: v1alpha1.LeaseOwner{Kind: v1alpha1.OwnerKind(ledger.KindPod)},
+			VM:    "vm-a", CandidateVMs: []string{"vm-a", "vm-b"}, Bytes: resource.MustParse("1Gi"),
+		},
+	}
+	rec, ok := leaseRecord(l)
+	if !ok || rec.Phase != ledger.PhasePending || rec.Request.ID != "l-1" || rec.Request.Bytes != 1<<30 ||
+		!rec.Request.EnqueuedAt.Equal(created.Time) || len(rec.Request.Candidates) != 2 {
+		t.Errorf("lease without phase = %+v, %v", rec, ok)
+	}
+	for phase, want := range map[v1alpha1.LeasePhase]ledger.Phase{
+		v1alpha1.LeaseReserved: ledger.PhaseReserved, v1alpha1.LeaseResizing: ledger.PhaseResizing, v1alpha1.LeaseGranted: ledger.PhaseGranted,
+	} {
+		l.Status.Phase = phase
+		if rec, ok := leaseRecord(l); !ok || rec.Phase != want {
+			t.Errorf("phase %s = %v, %v", phase, rec.Phase, ok)
+		}
+	}
+	for _, phase := range []v1alpha1.LeasePhase{v1alpha1.LeaseReleased, v1alpha1.LeaseFailed} {
+		l.Status.Phase = phase
+		if _, ok := leaseRecord(l); ok {
+			t.Errorf("terminal phase %s is part of the ledger", phase)
+		}
+	}
+}
+
+func TestDerivedScenario(t *testing.T) {
+	q := resource.MustParse
+	margin := q("1Gi")
+	hc := &v1alpha1.HostConfig{Spec: v1alpha1.HostConfigSpec{
+		DefaultMargin: ptr(q("2Gi")),
+		Agents:        []v1alpha1.AgentSpec{{Name: "hyperv-1"}},
+		VMs: []v1alpha1.VMSpec{
+			{Name: "linux-1", GuestOS: v1alpha1.GuestOSLinux, Mode: v1alpha1.VMModeFixed, Base: q("3Gi")},
+			{Name: "win-1", GuestOS: v1alpha1.GuestOSWindows, Mode: v1alpha1.VMModeDynamic, Base: q("4Gi"), Margin: &margin},
+		},
+	}}
+	sc := derivedScenario(hc)
+	if err := sc.Validate(); err != nil {
+		t.Fatalf("derived scenario invalid: %v", err)
+	}
+	if sc.Host.Name != "hyperv-1" || len(sc.VMs) != 2 || len(sc.Guests) != 2 {
+		t.Fatalf("scenario = %+v", sc)
+	}
+	if sc.VMs[0].Startup != 5*fake.GiB || sc.VMs[1].Startup != 5*fake.GiB || sc.VMs[1].DynamicMemory == nil {
+		t.Errorf("VMs = %+v", sc.VMs)
+	}
+	if sc.Guests[0].OS != fake.OSLinux || sc.Guests[1].OS != fake.OSWindows {
+		t.Errorf("guests = %+v", sc.Guests)
+	}
+	if _, err := fake.New(sc); err != nil {
+		t.Errorf("fake.New(derived): %v", err)
+	}
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func TestDerivedScenarioDefaults(t *testing.T) {
+	hc := &v1alpha1.HostConfig{Spec: v1alpha1.HostConfigSpec{VMs: []v1alpha1.VMSpec{
+		{Name: "vm-a", GuestOS: v1alpha1.GuestOSWindows, Mode: v1alpha1.VMModeStatic, Base: resource.MustParse("3Gi")},
+	}}}
+	sc := derivedScenario(hc)
+	if sc.Host.Name != "host" || sc.VMs[0].Startup != 5*fake.GiB {
+		t.Errorf("scenario without agents or defaultMargin = %+v", sc)
+	}
+}
+
+func checkAgentStatuses(t *testing.T, agents []v1alpha1.AgentStatus) {
+	t.Helper()
+	// Agents are sorted; every field and condition is set.
+	if len(agents) != 3 || agents[0].Name != "host" || agents[1].Name != "vm-a" || agents[2].Name != "vm-b" {
+		t.Fatalf("agents = %+v", agents)
+	}
+	host, vmA, vmB := agents[0], agents[1], agents[2]
+	if host.State != v1alpha1.AgentStateUnreachable || !meta.IsStatusConditionFalse(host.Conditions, v1alpha1.ConditionPolicyInSync) {
+		t.Errorf("host agent = %+v", host)
+	}
+	if vmA.Version != "v1" || vmA.LastSeen == nil || vmA.CertExpiry == nil ||
+		!meta.IsStatusConditionTrue(vmA.Conditions, v1alpha1.ConditionReady) ||
+		!meta.IsStatusConditionTrue(vmA.Conditions, v1alpha1.ConditionCertificateValid) {
+		t.Errorf("vm-a agent = %+v", vmA)
+	}
+	if meta.FindStatusCondition(vmA.Conditions, v1alpha1.ConditionPolicyInSync) != nil {
+		t.Error("guest agent has a PolicyInSync condition")
+	}
+	if vmB.State != "" || meta.FindStatusCondition(vmB.Conditions, v1alpha1.ConditionCertificateValid).Status != metav1.ConditionUnknown {
+		t.Errorf("uncontacted agent = %+v", vmB)
+	}
+}
+
+func checkVMStatuses(t *testing.T, vms []v1alpha1.VMStatus) {
+	t.Helper()
+	// Managed VMs only; leased is always present (zero before M3), used
+	// and available only with a guest reading.
+	if len(vms) != 2 {
+		t.Fatalf("vms = %+v", vms)
+	}
+	a, b := vms[0], vms[1]
+	if a.State != v1alpha1.VMStateReady || a.Used.Value() != 3<<30 || a.Available.Value() != 5<<30 || a.Floor.Value() != 5<<30 || a.Headroom.Value() != 1<<30 || a.Leased == nil {
+		t.Errorf("vm-a = %+v", a)
+	}
+	if b.State != v1alpha1.VMStateUnknown || b.Used != nil || b.Available != nil || b.Leased == nil || !b.Leased.IsZero() {
+		t.Errorf("vm-b = %+v", b)
+	}
+}

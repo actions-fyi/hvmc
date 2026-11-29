@@ -22,10 +22,6 @@ func stub(use, short string) *cobra.Command {
 	}
 }
 
-func newServeCommand() *cobra.Command {
-	return stub("serve", "Run the coordinator")
-}
-
 func newAgentCommand(e env) *cobra.Command {
 	install := stub("install", "Install the agent as a native system service and enroll it")
 	addEnrollFlags(install, "enroll")
