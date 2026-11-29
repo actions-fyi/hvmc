@@ -147,14 +147,13 @@ kind-down: ## Delete the kind cluster.
 
 .PHONY: ct-install
 ct-install: $(CT_DIR)/venv/.installed $(CT_DIR)/bin/kubectl ## Install, check, upgrade and uninstall the chart on the kind cluster (devFakeAgents).
-	@printf '#!/bin/sh\nexec %s "$$@"\n' '$(HELM)' >$(CT_DIR)/bin/helm && chmod +x $(CT_DIR)/bin/helm
-	@set -eu; export PATH="$(CT_DIR)/bin:$(CT_DIR)/venv/bin:$$PATH"; \
+	@set -eu; export HVMC_HELM='$(HELM)' PATH="$(CURDIR)/hack/chart-testing/install-bin:$(CT_DIR)/bin:$(CT_DIR)/venv/bin:$$PATH"; \
 	img="$$(KO_DOCKER_REPO=kind.local/hvmc KIND_CLUSTER_NAME=$(KIND_CLUSTER) VERSION=$(VERSION) \
 		$(TOOL) ko build --bare --platform=linux/amd64 ./cmd/hvmc)"; \
 	echo "image: $$img"; ref="$${img%@*}"; repo="$${ref%:*}"; tag="$${ref##*:}"; \
 	kubectl create namespace $(CT_NAMESPACE) --dry-run=client -o yaml | kubectl apply -f -; \
 	$(TOOL) ct install --config hack/chart-testing/ct.yaml --namespace $(CT_NAMESPACE) --skip-clean-up \
-		--helm-extra-args "--atomic --timeout 300s" \
+		--helm-extra-args "--timeout 300s" \
 		--helm-extra-set-args "--set=devFakeAgents=true --set=image.repository=$$repo --set=image.tag=$$tag --set=image.pullPolicy=Never"; \
 	$(GO) run ./test/kind/ctcheck installed -namespace $(CT_NAMESPACE); \
 	before="$$($(GO) run ./test/kind/ctcheck leader -namespace $(CT_NAMESPACE))"; \
