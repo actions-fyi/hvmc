@@ -28,6 +28,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	coordinationv1 "k8s.io/api/coordination/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -180,9 +181,11 @@ func uninstalled(ctx context.Context, rc *rest.Config, ns string) error {
 	if err != nil {
 		return err
 	}
+	// A group that fails discovery is not looked at, so it fails the
+	// check (retried until -timeout) rather than passing it.
 	lists, err := discovery.ServerPreferredResources(disc)
-	if err != nil && !discovery.IsGroupDiscoveryFailedError(err) {
-		return err
+	if err != nil {
+		return fmt.Errorf("discovery: %w", err)
 	}
 	var left []string
 	for _, l := range lists {
@@ -213,8 +216,11 @@ func leftovers(ctx context.Context, dyn dynamic.Interface, l *metav1.APIResource
 			continue
 		}
 		objs, err := listAll(ctx, dyn.Resource(gv.WithResource(r.Name)), r.Namespaced, ns)
-		if err != nil {
-			continue // a type this client may not list
+		switch {
+		case apierrors.IsForbidden(err), apierrors.IsMethodNotSupported(err), apierrors.IsNotFound(err):
+			continue // a type that cannot be listed (or is gone): nothing of it can be left
+		case err != nil:
+			return nil, fmt.Errorf("list %s: %w", gv.WithResource(r.Name), err)
 		}
 		for _, o := range objs {
 			if isHVMC(o) {
