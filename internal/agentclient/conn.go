@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"net"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -110,26 +111,32 @@ func portOrDefault(p int32) int32 {
 // Resolver returns the address ("host:port") to dial for an agent.
 type Resolver func(ctx context.Context, ep Endpoint) (string, error)
 
-// DefaultResolver derives the address as DESIGN §4.7 describes: the address
-// override if set; for a VM mapped to a node, the Node's InternalIP (read
-// through r; skipped when r is nil); otherwise the dnsName.
+// DefaultResolver derives the address with AgentHost (DESIGN §4.7) and the
+// agent's port.
 func DefaultResolver(r client.Reader) Resolver {
 	return func(ctx context.Context, ep Endpoint) (string, error) {
-		port := strconv.Itoa(int(portOrDefault(ep.Port)))
-		switch {
-		case ep.Address != "":
-			return net.JoinHostPort(ep.Address, port), nil
-		case ep.Node != "" && r != nil:
-			ip, err := nodeInternalIP(ctx, r, ep.Node)
-			if err != nil {
-				return "", err
-			}
-			return net.JoinHostPort(ip, port), nil
-		case ep.DNSName != "":
-			return net.JoinHostPort(ep.DNSName, port), nil
-		default:
-			return "", fmt.Errorf("agent %s: no address, node or dnsName", ep.Name)
+		host, err := AgentHost(ctx, r, ep)
+		if err != nil {
+			return "", err
 		}
+		return net.JoinHostPort(host, strconv.Itoa(int(portOrDefault(ep.Port)))), nil
+	}
+}
+
+// AgentHost returns the host an agent is reached at, as DESIGN §4.7
+// describes: the address override if set; for a VM mapped to a node, the
+// Node's InternalIP (read through r; skipped when r is nil); otherwise the
+// dnsName. The result is an IP address or a DNS name.
+func AgentHost(ctx context.Context, r client.Reader, ep Endpoint) (string, error) {
+	switch {
+	case ep.Address != "":
+		return ep.Address, nil
+	case ep.Node != "" && r != nil:
+		return nodeInternalIP(ctx, r, ep.Node)
+	case ep.DNSName != "":
+		return ep.DNSName, nil
+	default:
+		return "", fmt.Errorf("agent %s: no address, node or dnsName", ep.Name)
 	}
 }
 
@@ -212,7 +219,26 @@ func NewPool(opts PoolOptions) *Pool {
 	return &Pool{opts: opts, conns: map[string]*agentConn{}}
 }
 
-// Sync makes the pool hold exactly the given agents. A connection is
+// checkNames refuses endpoints that share a name: every agent is keyed by
+// its name (connections, tracker state, Services), so a duplicate would
+// silently replace one agent with another.
+func checkNames(eps []Endpoint) error {
+	seen := make(map[string]bool, len(eps))
+	var dups []string
+	for _, ep := range eps {
+		if seen[ep.Name] {
+			dups = append(dups, ep.Name)
+		}
+		seen[ep.Name] = true
+	}
+	if len(dups) > 0 {
+		return fmt.Errorf("%w: %s", ErrDuplicateAgent, strings.Join(dups, ", "))
+	}
+	return nil
+}
+
+// Sync makes the pool hold exactly the given agents. Endpoints that share a
+// name are refused with ErrDuplicateAgent and change nothing. A connection is
 // replaced when its address or expected name changed, and closed when its
 // agent is gone; replacing or closing a connection ends calls in flight on
 // it. An agent whose address cannot be resolved stays in the pool without a
@@ -224,13 +250,12 @@ func (p *Pool) Sync(ctx context.Context, eps []Endpoint) error {
 		target string
 		err    error
 	}
+	if err := checkNames(eps); err != nil {
+		return err
+	}
 	var errs []error
 	want := make(map[string]resolved, len(eps))
 	for _, ep := range eps {
-		if _, dup := want[ep.Name]; dup {
-			errs = append(errs, fmt.Errorf("agent %s: declared twice", ep.Name))
-			continue
-		}
 		target, err := p.opts.Resolver(ctx, ep)
 		if err != nil {
 			errs = append(errs, err)

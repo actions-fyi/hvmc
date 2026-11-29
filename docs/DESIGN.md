@@ -324,6 +324,15 @@ Linux (systemd-based distributions; CI tests on Ubuntu LTS):
 
 Every agent is addressable in-cluster under a stable name, and its endpoint readiness reflects its health:
 - The coordinator manages a selectorless Service plus EndpointSlice per agent (`hvmc-host-agent`, `hvmc-guest-<vm>`), label `endpointslice.kubernetes.io/managed-by: hvmc.fax.fyi`, `addressType: IPv4`, ports `grpc` 9443 and `metrics` 9090, endpoint `conditions.ready/serving` set from the health tracker (§4.8). Addresses are derived and kept current by the coordinator: for a VM mapped to a node, the Node's `InternalIP`; otherwise resolved from the agent's `dnsName`; `address` is an optional override.
+- Every Service and EndpointSlice carries `hvmc.fax.fyi/agent: <name>` and an owner reference to HostConfig `default`; those of agents HostConfig no longer declares are deleted (`internal/agentclient`, `ServiceEntries`, leader only). Service names are DNS labels of at most 63 characters, so VM names are limited to 52 (63 − `hvmc-guest-`, §5); EndpointSlice and Secret names are DNS subdomains and not limited further.
+- Addresses are IPv4: `dnsName`s are re-resolved every 5 s, loopback and link-local addresses (which EndpointSlices refuse) are dropped, at most 16 addresses per agent are kept (the first in sorted order), and an agent whose address cannot be determined keeps its last addresses.
+- Endpoint conditions (`terminating` is not set):
+
+  | Agent state | `ready` | `serving` |
+  |---|---|---|
+  | `Ready` | true | true |
+  | `Degraded` | false | true (the agent still answers, so its metrics are scraped) |
+  | `Unreachable`, `Unknown` | false | false |
 - A `ServiceMonitor` (when `metrics.serviceMonitor.enabled`) scrapes the `metrics` port of every Service in the release namespace labelled `hvmc.fax.fyi/metrics=true`: the chart's `hvmc-metrics` (coordinator) and every agent Service, which the coordinator labels that way.
 
 ### 4.8 Health mechanism
@@ -350,7 +359,7 @@ Coordinator side (leader):
 
 ## 5. CRDs (`hvmc.fax.fyi/v1alpha1`, cluster-scoped)
 
-Secrets referenced by cluster-scoped objects live in the release namespace. The chart renders HostConfig from `values.hostConfig` into ConfigMap `hvmc-hostconfig`, and the coordinator applies it (§11). VM and agent names are DNS-1123 labels (§4.6).
+Secrets referenced by cluster-scoped objects live in the release namespace. The chart renders HostConfig from `values.hostConfig` into ConfigMap `hvmc-hostconfig`, and the coordinator applies it (§11). VM and agent names are DNS-1123 labels (§4.6). VM names are at most 52 characters, so that the guest agent's Service `hvmc-guest-<vm>` stays a DNS label (§4.7), and a VM name must differ from every agent name (CEL rule on `spec`): the VM's guest agent is named after it, and agents are keyed by name (bootstrap token Secret, Service, status entry).
 
 **HostConfig** (singleton named `default`):
 ```yaml

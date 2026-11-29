@@ -13,11 +13,14 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	discoveryv1 "k8s.io/api/discovery/v1"
 	eventsv1 "k8s.io/api/events/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	k8sruntime "k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
@@ -218,4 +221,120 @@ func wantAPIEvents(t *testing.T, reasons ...string) {
 		}
 		return !slices.ContainsFunc(reasons, func(r string) bool { return !seen[r] })
 	})
+}
+
+// TestEnvtestServiceEntries publishes the agents as Services and
+// EndpointSlices against an API server: conditions follow the tracker's
+// health of fake agents, addresses follow a Node's InternalIP and a DNS
+// answer, every object is owned by HostConfig, and deleting HostConfig
+// removes everything (envtest runs no garbage collector, so the references
+// are asserted and the cleanup is explicit).
+func TestEnvtestServiceEntries(t *testing.T) {
+	requireEnvtest(t)
+	ctx := t.Context()
+	const ns = "hvmc-entries"
+	nsObj := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: ns}}
+	must(t, k8sClient.Create(ctx, nsObj))
+	t.Cleanup(func() { _ = k8sClient.Delete(context.Background(), nsObj) })
+	createNode(t, "node-2", "10.0.0.21")
+
+	e := newEnv(t, func(c *envConfig) { c.reader = k8sClient })
+	hc := e.hc.DeepCopy()
+	must(t, k8sClient.Create(ctx, hc))
+	t.Cleanup(func() { _ = k8sClient.Delete(context.Background(), hc) })
+	tr := e.tracker()
+
+	// The tracker dials the fake agents on loopback, which EndpointSlices
+	// refuse. The published copy locates the host agent by dnsName, through
+	// an injected resolver, and vm-a through Node node-2.
+	published := hc.DeepCopy()
+	published.Spec.Agents[0].Address = ""
+	published.Spec.VMs[0].Node, published.Spec.VMs[0].GuestAgent.Address = "node-2", ""
+	dns := &fakeDNS{}
+	dns.set("host.example.com", "192.0.2.1")
+	entries := &agentclient.ServiceEntries{
+		Client: k8sClient, Namespace: ns, States: tr, LookupIP: dns.lookup, Interval: 50 * time.Millisecond,
+	}
+	startEntries(t, entries)
+	entries.Configure(published)
+
+	slice := func(name string) (discoveryv1.EndpointSlice, bool) {
+		var s discoveryv1.EndpointSlice
+		err := k8sClient.Get(ctx, types.NamespacedName{Namespace: ns, Name: name}, &s)
+		return s, err == nil
+	}
+	endpoint := func(name, addr string, ready, serving bool) func() bool {
+		return func() bool {
+			s, ok := slice(name)
+			if !ok || len(s.Endpoints) != 1 {
+				return false
+			}
+			ep := s.Endpoints[0]
+			return ep.Addresses[0] == addr && *ep.Conditions.Ready == ready && *ep.Conditions.Serving == serving
+		}
+	}
+	eventually(t, "both agents published, not ready", endpoint("hvmc-host-agent", "192.0.2.1", false, false))
+	eventually(t, "vm-a at its Node's InternalIP", endpoint("hvmc-guest-vm-a", "10.0.0.21", false, false))
+
+	// Health transitions: Ready, then Unreachable.
+	tr.Poll(ctx)
+	e.wantState(tr, "host", ledger.AgentReady)
+	eventually(t, "host ready", endpoint("hvmc-host-agent", "192.0.2.1", true, true))
+	eventually(t, "vm-a ready", endpoint("hvmc-guest-vm-a", "10.0.0.21", true, true))
+	e.stop("host")
+	for range agentclient.DefaultFailureThreshold {
+		tr.Poll(ctx)
+	}
+	e.wantState(tr, "host", ledger.AgentUnreachable)
+	eventually(t, "host unreachable", endpoint("hvmc-host-agent", "192.0.2.1", false, false))
+
+	// Addresses follow the Node and DNS.
+	var node corev1.Node
+	must(t, k8sClient.Get(ctx, types.NamespacedName{Name: "node-2"}, &node))
+	for i := range node.Status.Addresses {
+		if node.Status.Addresses[i].Type == corev1.NodeInternalIP {
+			node.Status.Addresses[i].Address = "10.0.0.22"
+		}
+	}
+	must(t, k8sClient.Status().Update(ctx, &node))
+	dns.set("host.example.com", "192.0.2.2")
+	eventually(t, "vm-a follows the Node", func() bool {
+		s, ok := slice("hvmc-guest-vm-a")
+		return ok && len(s.Endpoints) == 1 && s.Endpoints[0].Addresses[0] == "10.0.0.22"
+	})
+	eventually(t, "host follows DNS", func() bool {
+		s, ok := slice("hvmc-host-agent")
+		return ok && len(s.Endpoints) == 1 && s.Endpoints[0].Addresses[0] == "192.0.2.2"
+	})
+
+	// Every object is owned by HostConfig; deleting it removes them.
+	wantOwnedByHostConfig(t, ns, hc, "hvmc-host-agent", "hvmc-guest-vm-a")
+	must(t, k8sClient.Delete(ctx, hc))
+	entries.Configure(nil)
+	eventually(t, "everything removed", func() bool {
+		var svcs corev1.ServiceList
+		var eps discoveryv1.EndpointSliceList
+		must(t, k8sClient.List(ctx, &svcs, client.InNamespace(ns)))
+		must(t, k8sClient.List(ctx, &eps, client.InNamespace(ns)))
+		return len(svcs.Items) == 0 && len(eps.Items) == 0
+	})
+}
+
+// wantOwnedByHostConfig fails t unless the named Services and EndpointSlices
+// in ns are owned by hc only and the Services carry the metrics label.
+func wantOwnedByHostConfig(t *testing.T, ns string, hc *v1alpha1.HostConfig, names ...string) {
+	t.Helper()
+	owned := func(refs []metav1.OwnerReference) bool {
+		return len(refs) == 1 && refs[0].Kind == "HostConfig" && refs[0].UID == hc.UID
+	}
+	for _, name := range names {
+		key := types.NamespacedName{Namespace: ns, Name: name}
+		var svc corev1.Service
+		must(t, k8sClient.Get(t.Context(), key, &svc))
+		var s discoveryv1.EndpointSlice
+		must(t, k8sClient.Get(t.Context(), key, &s))
+		if !owned(svc.OwnerReferences) || !owned(s.OwnerReferences) || svc.Labels[agentclient.MetricsLabel] != "true" {
+			t.Errorf("%s: Service owners %v labels %v, EndpointSlice owners %v", name, svc.OwnerReferences, svc.Labels, s.OwnerReferences)
+		}
+	}
 }

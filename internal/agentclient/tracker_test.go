@@ -436,6 +436,30 @@ func TestOffsetNotTakenAcrossResize(t *testing.T) {
 	}
 }
 
+// Agents that share a name (a VM named like the host agent) are refused by
+// the tracker and the pool alike, and neither changes.
+func TestDuplicateAgentNamesRefused(t *testing.T) {
+	e := newEnv(t)
+	tr := e.tracker()
+	tr.Poll(e.ctx)
+	dup := e.hc.DeepCopy()
+	dup.Spec.VMs = append(dup.Spec.VMs, v1alpha1.VMSpec{Name: "host", GuestAgent: &v1alpha1.GuestAgentSpec{Address: "127.0.0.1"}})
+	if err := tr.Configure(e.ctx, dup); !errors.Is(err, agentclient.ErrDuplicateAgent) {
+		t.Fatalf("Tracker.Configure(duplicate) = %v, want ErrDuplicateAgent", err)
+	}
+	if err := e.pool.Sync(e.ctx, agentclient.Endpoints(dup)); !errors.Is(err, agentclient.ErrDuplicateAgent) {
+		t.Fatalf("Pool.Sync(duplicate) = %v, want ErrDuplicateAgent", err)
+	}
+	if st, ok := tr.Status("host"); !ok || st.Role != agentclient.RoleHost {
+		t.Errorf("host status after a refused configuration = %+v, %v", st, ok)
+	}
+	if _, err := e.pool.Host("host"); err != nil {
+		t.Errorf("Pool.Host(host) after a refused Sync = %v", err)
+	}
+	tr.Poll(e.ctx)
+	e.wantState(tr, "host", ledger.AgentReady)
+}
+
 // Acceptance: a policy mismatch sends the proposal exactly once per digest.
 func TestPolicyProposedOncePerDigest(t *testing.T) {
 	e := newEnv(t)

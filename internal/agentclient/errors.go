@@ -63,6 +63,9 @@ var (
 	// ErrSeveralHostAgents is returned by Tracker.Configure for a HostConfig
 	// with more than one host agent: the ledger covers one Hyper-V host.
 	ErrSeveralHostAgents = errors.New("agentclient: HostConfig declares more than one host agent")
+	// ErrDuplicateAgent is returned by Pool.Sync and Tracker.Configure for
+	// agents that share a name (e.g. a VM named like the host agent).
+	ErrDuplicateAgent = errors.New("agentclient: agents share a name")
 )
 
 // RPCError is an agent call that failed.
