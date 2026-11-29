@@ -322,6 +322,8 @@ func (l *leader) run(ctx context.Context, log logr.Logger, p *prepared, led *led
 	if c.dev != nil {
 		// Fake agents listen on loopback, which EndpointSlices refuse.
 		entries.LookupIP = func(context.Context, string) ([]net.IP, error) { return nil, nil }
+		// Nodes and names of the HostConfig rarely exist on a dev cluster.
+		entries.DebugErrors = true
 	}
 	entries.Configure(p.hc)
 

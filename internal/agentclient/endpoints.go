@@ -88,6 +88,10 @@ type ServiceEntries struct {
 	// addresses and Node InternalIPs stay current; 0 means
 	// DefaultCheckInterval.
 	Interval time.Duration
+	// DebugErrors logs Start's publishing errors at debug level instead
+	// of as errors: with dev fake agents, missing Nodes and unresolvable
+	// names are expected.
+	DebugErrors bool
 
 	mu         sync.Mutex
 	hc         *v1alpha1.HostConfig
@@ -168,7 +172,11 @@ func (s *ServiceEntries) Start(ctx context.Context) error {
 			continue
 		}
 		if err := s.Reconcile(ctx, hc); err != nil && ctx.Err() == nil {
-			log.FromContext(ctx).Error(err, "publishing agent service entries failed")
+			if s.DebugErrors {
+				log.FromContext(ctx).V(1).Info("publishing agent service entries failed", "error", err.Error())
+			} else {
+				log.FromContext(ctx).Error(err, "publishing agent service entries failed")
+			}
 		}
 	}
 }
