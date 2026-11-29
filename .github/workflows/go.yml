@@ -1,0 +1,23 @@
+name: Test
+# A workflow template of actions-fyi/.github: a repository with a Go module adds it from
+# Actions > New workflow. It checks the repository's Go modules on pushes to the default branch:
+# the Taskfile's ci task where the root's Taskfile defines one, and otherwise go mod verify,
+# go mod tidy -diff, gofmt, go vet, go build, go test and golangci-lint. Pull requests and merge
+# groups are covered by the org ruleset workflow Test Go of actions-fyi/ruleset-workflows. On a
+# push it gates nothing: it reports a default branch that broke without a pull request, or through
+# a dependency that changed since. Its runs also save the build and lint caches that pull requests
+# start from. The jobs live in _go.yml of actions-fyi/shared-workflows; see there.
+# A repository that adds it gets a copy, which doesn't follow later changes to the template.
+on:
+  push:
+    branches: ["main"]
+
+permissions: {}
+
+jobs:
+  go:
+    name: Go
+    # What the jobs of _go.yml declare; a called job can't get more.
+    permissions:
+      contents: read # List the modules, and check the repository out
+    uses: actions-fyi/shared-workflows/.github/workflows/_go.yml@v4.5.0
