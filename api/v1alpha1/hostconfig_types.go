@@ -89,7 +89,10 @@ const (
 )
 
 // HostConfigSpec declares the Hyper-V host, its agents and the VMs the ledger
-// manages (DESIGN §5).
+// manages (DESIGN §5). A VM name also names the VM's guest agent, so it must
+// differ from every agent name (they share bootstrap token Secrets, agent
+// Services and status entries by name).
+// +kubebuilder:validation:XValidation:rule="!has(self.vms) || !has(self.agents) || self.vms.all(v, self.agents.all(a, a.name != v.name))",message="a VM must not have the name of an agent"
 type HostConfigSpec struct {
 	// capacity is the host memory the ledger may hand out. 0 reads the
 	// physical memory reported by the host agent.
@@ -227,12 +230,14 @@ type GuestAgentSpec struct {
 // +kubebuilder:validation:XValidation:rule="!has(self.policy) || self.mode in ['static', 'dynamic']",message="policy is only allowed for mode static or dynamic"
 // +kubebuilder:validation:XValidation:rule="!has(self.probe) || !self.probe || (self.guestOS == 'windows' && self.mode == 'static' && !has(self.node))",message="probe requires guestOS windows, mode static and no node"
 type VMSpec struct {
-	// name is the Hyper-V VM name; it also names the VM's guest agent and
-	// its bootstrap token Secret (hvmc-bootstrap-<name>). A DNS-1123 label,
-	// so it is used in object names as is.
+	// name is the Hyper-V VM name; it also names the VM's guest agent, its
+	// bootstrap token Secret (hvmc-bootstrap-<name>) and its Service
+	// (hvmc-guest-<name>). A DNS-1123 label, so it is used in object names as
+	// is; at most 52 characters, so that the Service name stays a 63-character
+	// DNS label.
 	// +required
 	// +kubebuilder:validation:MinLength=1
-	// +kubebuilder:validation:MaxLength=63
+	// +kubebuilder:validation:MaxLength=52
 	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`
 	Name string `json:"name"`
 
