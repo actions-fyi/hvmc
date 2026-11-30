@@ -74,9 +74,7 @@ func (r *HostConfigReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	})
 	b := ctrl.NewControllerManagedBy(mgr).
 		Named("hostconfig").
-		For(&v1alpha1.HostConfig{}, builder.WithPredicates(predicate.NewPredicateFuncs(func(o client.Object) bool {
-			return o.GetName() == v1alpha1.HostConfigName
-		}))).
+		For(&v1alpha1.HostConfig{}, builder.WithPredicates(hostConfigChanged())).
 		// A consumed or deleted bootstrap token Secret is replaced.
 		Watches(&corev1.Secret{}, toDefault, builder.WithPredicates(predicate.NewPredicateFuncs(func(o client.Object) bool {
 			return o.GetNamespace() == r.Namespace && len(o.GetName()) > len(pki.BootstrapSecretPrefix) &&
@@ -95,6 +93,19 @@ func (r *HostConfigReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		return fmt.Errorf("set up the HostConfig controller: %w", err)
 	}
 	return nil
+}
+
+// hostConfigChanged admits events of HostConfig `default` that change what
+// the controller applies: create, delete and spec updates. Status updates,
+// which the leader's status writer makes on every agent poll, leave the
+// generation unchanged and are dropped, so they do not loop back into a
+// reconcile. Bootstrap Secret and ConfigMap changes enqueue through their
+// own watches.
+func hostConfigChanged() predicate.Predicate {
+	return predicate.And(
+		predicate.NewPredicateFuncs(func(o client.Object) bool { return o.GetName() == v1alpha1.HostConfigName }),
+		predicate.GenerationChangedPredicate{},
+	)
 }
 
 // Reconcile implements reconcile.Reconciler.
