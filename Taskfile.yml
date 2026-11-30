@@ -1,25 +1,278 @@
+# hvmc build entry points (https://taskfile.dev). `task --list` shows them.
+#
+# Tools are pinned in tools/go.mod and run with `go tool -modfile=tools/go.mod`;
+# nothing is installed globally. Commands run in Task's built-in shell, so they
+# work on Linux, macOS and Windows unless a task says otherwise (manifests runs
+# hack/chart-crds.sh with sh and awk; ct-lint needs python3 and a POSIX host).
+#
 # The organization's required "Test Go" workflow runs task `ci` from this file
-# when it exists, instead of its plain per-module checks (go vet, go test and
-# golangci-lint in every go.mod). Those cannot work here: tools/ is a module
-# of pinned tools without Go packages, and the envtest suites need the
-# binaries `make test` downloads. In this mode the workflow does not lint, so
-# `ci` does; and it fails when a tracked file changed, which catches generated
-# code that was not committed. The Makefile stays the source of the commands;
-# ci is defined here, not included, because the workflow reads it with yq.
-# Windows tests, the systemd service test, kind and buf breaking stay in
+# (it reads the file with yq, so ci must stay defined here, not included). In
+# that mode the workflow does not lint, and it fails when a tracked file
+# changed, which catches generated code that was not committed. Windows tests,
+# the systemd service test, kind and buf breaking stay in
 # .github/workflows/ci.yaml.
 version: "3"
 
+set: [errexit, pipefail]
+
+env:
+  CGO_ENABLED: "0"
+
+vars:
+  TOOL: go tool -modfile="{{toSlash .ROOT_DIR}}/tools/go.mod"
+  VERSION:
+    sh: git describe --tags --always --dirty 2>/dev/null || echo dev
+  LDFLAGS: -s -w -X github.com/matfax/hvmc/internal/version.Version={{.VERSION}}
+  CHART: charts/hvmc
+  # Input `buf breaking` compares against: a git ref or a directory holding
+  # the old tree (CI passes an extracted copy of main).
+  BUF_AGAINST: .git#branch=main
+  APIMACHINERY:
+    sh: go list -m k8s.io/apimachinery
+  # Kubernetes version helm lint and helm template assume. Helm built by
+  # `go tool` lacks the ldflags of Helm's release builds and would assume
+  # v1.20, below the chart's kubeVersion; use the k8s.io modules' version.
+  HELM_KUBE_VERSION: '{{regexReplaceAll "^.* v0\\.([0-9]+)\\.([0-9]+).*$" .APIMACHINERY "1.${1}.${2}"}}'
+  # envtest binaries (kube-apiserver, etcd) match the Kubernetes minor of the
+  # k8s.io modules: k8s.io/apimachinery v0.37.x -> 1.37.x.
+  ENVTEST_K8S_VERSION: '{{regexReplaceAll "^.* v0\\.([0-9]+)\\..*$" .APIMACHINERY "1.${1}.x"}}'
+  SETUP_ENVTEST: '{{.TOOL}} setup-envtest use {{.ENVTEST_K8S_VERSION}} --bin-dir "{{toSlash .ROOT_DIR}}/.envtest" -p path'
+  LEDGER_COVERAGE_MIN: "95"
+  CT_DIR: bin/ct
+
 tasks:
+  default:
+    desc: Show the tasks.
+    cmds:
+      - task: help
+
+  help:
+    desc: Show the tasks.
+    cmds:
+      - '{{.TASK_EXE}} --list'
+
+  all:
+    desc: Generate, lint, test and build.
+    cmds:
+      - task: generate
+      - task: lint
+      - task: test
+      - task: build
+
+  # Generate
+
+  generate:
+    desc: Run all code generators.
+    cmds:
+      - task: deepcopy
+      - task: manifests
+      - task: proto
+
+  deepcopy:
+    desc: Generate DeepCopy methods for the API types.
+    sources:
+      - api/**/*.go
+      - exclude: api/**/zz_generated.deepcopy.go
+      - hack/boilerplate.go.txt
+    generates:
+      - api/v1alpha1/zz_generated.deepcopy.go
+    cmds:
+      - '{{.TOOL}} controller-gen object:headerFile="hack/boilerplate.go.txt" paths="./..."'
+
+  manifests:
+    desc: Generate CRDs into config/crd/bases and the Helm chart's templates (needs sh and awk).
+    sources:
+      - api/**/*.go
+      - exclude: api/**/zz_generated.deepcopy.go
+      - hack/chart-crds.sh
+    generates:
+      - config/crd/bases/*.yaml
+      - '{{.CHART}}/templates/crds/*.yaml'
+    cmds:
+      - '{{.TOOL}} controller-gen crd paths="./api/..." output:crd:artifacts:config=config/crd/bases'
+      - sh hack/chart-crds.sh
+
+  proto:
+    desc: Generate gRPC code from proto/ into internal/agentapi/ (buf).
+    sources:
+      - proto/**/*.proto
+      - buf.yaml
+      - buf.gen.yaml
+    generates:
+      - internal/agentapi/hvmc/**/*.go
+    cmds:
+      - rm -rf internal/agentapi/hvmc
+      - '{{.TOOL}} buf generate'
+
+  # Verify
+
+  envtest:
+    desc: Download envtest binaries and print their directory (export as KUBEBUILDER_ASSETS).
+    cmds:
+      - '{{.SETUP_ENVTEST}}'
+
+  test:
+    desc: Run unit and envtest tests with the race detector (COVERPROFILE=file writes coverage).
+    env:
+      CGO_ENABLED: "1"
+      KUBEBUILDER_ASSETS:
+        sh: '{{.SETUP_ENVTEST}}'
+    cmds:
+      - echo "KUBEBUILDER_ASSETS=$KUBEBUILDER_ASSETS"
+      - go test -race {{if .COVERPROFILE}}-covermode=atomic -coverprofile="{{.COVERPROFILE}}"{{end}} ./...
+
+  test-ledger-coverage:
+    desc: Fail when internal/ledger statement coverage is below 95 %.
+    cmds:
+      - mkdir -p bin
+      - go test -covermode=atomic -coverprofile=bin/ledger.cover ./internal/ledger/
+      # The total line of `go tool cover -func` is "total: (statements) 99.1%";
+      # whole percents are compared, as the minimum is whole.
+      - |
+        go tool cover -func=bin/ledger.cover | while read -r name _ pct; do
+          [ "$name" = "total:" ] || continue
+          pct="${pct%\%}"
+          if [ "${pct%%.*}" -lt {{.LEDGER_COVERAGE_MIN}} ]; then
+            echo "internal/ledger coverage $pct% is below {{.LEDGER_COVERAGE_MIN}}%"
+            exit 1
+          fi
+          echo "internal/ledger coverage $pct% (minimum {{.LEDGER_COVERAGE_MIN}}%)"
+        done
+
+  lint:
+    desc: Run all linters (golangci-lint, buf lint).
+    cmds:
+      - task: lint-go
+      - task: lint-proto
+
+  lint-go:
+    desc: Run golangci-lint.
+    cmds:
+      - '{{.TOOL}} golangci-lint run ./...'
+
+  # golangci-lint built for the host but run with GOOS=windows, so
+  # build-tagged Windows files are linted too (`go tool` under GOOS=windows
+  # would build a Windows binary that cannot run on other hosts).
+  lint-windows:
+    desc: Run golangci-lint on the Windows build (GOOS=windows).
+    cmds:
+      - go build -modfile="{{toSlash .ROOT_DIR}}/tools/go.mod" -o bin/golangci-lint{{exeExt}} github.com/golangci/golangci-lint/v2/cmd/golangci-lint
+      - GOOS=windows ./bin/golangci-lint{{exeExt}} run ./...
+
+  lint-proto:
+    desc: Run buf lint on proto/.
+    cmds:
+      - '{{.TOOL}} buf lint'
+
+  proto-breaking:
+    desc: Check proto/ for breaking changes against BUF_AGAINST.
+    cmds:
+      - '{{.TOOL}} buf breaking --against "{{.BUF_AGAINST}}"'
+
+  helm-lint:
+    desc: Lint the Helm chart (default and ci/ values) and compare it with the golden files.
+    cmds:
+      - '{{.TOOL}} helm lint --strict --kube-version {{.HELM_KUBE_VERSION}} {{.CHART}}'
+      - |
+        for f in {{.CHART}}/ci/*-values.yaml; do
+          echo "helm lint --strict --kube-version {{.HELM_KUBE_VERSION}} --values $f {{.CHART}}"
+          {{.TOOL}} helm lint --strict --kube-version {{.HELM_KUBE_VERSION}} --values "$f" {{.CHART}}
+        done
+      - go test -count=1 ./test/chart/
+
+  helm-golden:
+    desc: Regenerate the chart's golden files (test/chart/testdata).
+    cmds:
+      - go test -count=1 ./test/chart/ -update
+
+  # ct runs helm, yamllint and yamale from PATH: helm is a wrapper around the
+  # pinned Go tool, yamllint and yamale come hash-pinned into a virtualenv.
+  ct-venv:
+    internal: true
+    platforms: [linux, darwin]
+    sources:
+      - hack/chart-testing/requirements.txt
+    generates:
+      - '{{.CT_DIR}}/venv/.installed'
+    cmds:
+      - rm -rf {{.CT_DIR}}/venv
+      - python3 -m venv {{.CT_DIR}}/venv
+      - '{{.CT_DIR}}/venv/bin/pip install --quiet --require-hashes --no-deps -r hack/chart-testing/requirements.txt'
+      - touch {{.CT_DIR}}/venv/.installed
+
+  ct-lint:
+    desc: Run chart-testing lint (yamllint, yamale, helm lint) on the chart (needs python3; Linux, macOS).
+    platforms: [linux, darwin]
+    deps: [ct-venv]
+    vars:
+      # go list -m reports no Dir for a module that is not in the module
+      # cache yet (a fresh CI runner), so download it first.
+      CT_ETC:
+        sh: cd tools && go mod download github.com/helm/chart-testing/v3 && go list -m -f '{{"{{.Dir}}"}}' github.com/helm/chart-testing/v3
+    cmds:
+      - mkdir -p {{.CT_DIR}}/bin
+      - printf '%s\n' '#!/bin/sh' 'exec {{.TOOL}} helm "$@"' > {{.CT_DIR}}/bin/helm
+      - chmod +x {{.CT_DIR}}/bin/helm
+      - test -f "{{.CT_ETC}}/etc/chart_schema.yaml" || { echo "chart-testing etc/ not found at {{.CT_ETC}}/etc" >&2; exit 1; }
+      - >-
+        PATH="$PWD/{{.CT_DIR}}/bin:$PWD/{{.CT_DIR}}/venv/bin:$PATH"
+        {{.TOOL}} ct lint --config hack/chart-testing/ct.yaml
+        --lint-conf "{{.CT_ETC}}/etc/lintconf.yaml" --chart-yaml-schema "{{.CT_ETC}}/etc/chart_schema.yaml"
+        --helm-lint-extra-args "--strict --kube-version {{.HELM_KUBE_VERSION}}"
+
+  # Build
+
+  build:
+    desc: Build hvmc for the host platform.
+    cmds:
+      - go build -trimpath -ldflags "{{.LDFLAGS}}" -o bin/hvmc{{exeExt}} ./cmd/hvmc
+
+  build-agent-windows:
+    desc: Build hvmc.exe for Windows agents.
+    env:
+      GOOS: windows
+      GOARCH: amd64
+    cmds:
+      - go build -trimpath -ldflags "{{.LDFLAGS}}" -o bin/hvmc.exe ./cmd/hvmc
+
+  build-agent-linux:
+    desc: Build hvmc for Linux agents.
+    env:
+      GOOS: linux
+      GOARCH: amd64
+    cmds:
+      - go build -trimpath -ldflags "{{.LDFLAGS}}" -o bin/hvmc-linux-amd64 ./cmd/hvmc
+
+  ko-build:
+    desc: Build the coordinator image locally without pushing.
+    env:
+      KO_DOCKER_REPO: hvmc.invalid/hvmc
+      VERSION: '{{.VERSION}}'
+    cmds:
+      - '{{.TOOL}} ko build --push=false --bare --platform=linux/amd64 ./cmd/hvmc'
+
+  # Entry points of automation
+
   ci:
-    desc: Modules, generated code, lint, build, tests (unit and envtest) and chart, for the Test Go workflow.
+    desc: What the Test Go workflow runs (modules, generated code, lint, tests with coverage, ledger coverage, chart).
     cmds:
       - go mod verify
       - go mod tidy -diff
       - cd tools && go mod verify && go mod tidy -diff
-      - make generate
-      - make lint
-      - make lint-windows
-      - go build ./...
-      - make test COVERPROFILE=coverage.out
-      - make helm-lint
+      - task: generate
+      - task: lint
+      - task: lint-windows
+      - task: test
+        vars:
+          COVERPROFILE: coverage.out
+      - task: test-ledger-coverage
+      - task: helm-lint
+
+  fix:
+    desc: Apply automatic fixes (autofix.ci) - tidy modules, golangci-lint fixes and formatting, generated code.
+    cmds:
+      - go mod tidy
+      - cd tools && go mod tidy
+      - '{{.TOOL}} golangci-lint run --fix ./...'
+      - '{{.TOOL}} golangci-lint fmt ./...'
+      - task: generate
