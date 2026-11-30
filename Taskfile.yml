@@ -19,6 +19,7 @@ tasks:
       - cd tools && go mod verify && go mod tidy -diff
       - make generate
       - make lint
+      - make lint-windows
       - go build ./...
       - make test COVERPROFILE=coverage.out
       - make helm-lint
