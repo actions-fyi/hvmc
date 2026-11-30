@@ -14,15 +14,19 @@ work.
 
 ## Development
 
-Requires Go (the toolchain is downloaded automatically from `go.mod`) and GNU make.
+Requires Go (the toolchain is downloaded automatically from `go.mod`) and
+[Task](https://taskfile.dev/installation/) 3. CI uses Task 3.54.0. Every other
+tool is pinned in `tools/go.mod` and runs through `go tool`.
 
 ```sh
-make help       # list targets
-make test lint  # what CI runs; test downloads envtest binaries into .envtest/
-make generate   # deepcopy and CRDs (config/crd/bases, charts/hvmc) from api/v1alpha1
-make helm-lint  # helm lint + golden tests of charts/hvmc (make helm-golden rewrites them)
-make ct-lint    # chart-testing lint; needs python3 for yamllint and yamale
-make build      # bin/hvmc
+task --list          # list tasks
+task ci              # what the Test Go workflow runs: generate, lint, tests (downloads envtest into .envtest/), chart
+task test lint       # unit and envtest tests; golangci-lint and buf lint
+task fix             # tidy modules, golangci-lint fixes and formatting, regenerate
+task generate        # deepcopy, CRDs (config/crd/bases, charts/hvmc) and gRPC code
+task helm-lint       # helm lint + golden tests of charts/hvmc (task helm-golden rewrites them)
+task ct-lint         # chart-testing lint; needs python3 for yamllint and yamale
+task build           # bin/hvmc
 ```
 
 The Windows service round trip (`internal/agent/svc`) installs, upgrades and removes the real

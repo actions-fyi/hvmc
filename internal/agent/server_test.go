@@ -317,8 +317,7 @@ func TestRunStopsOnServiceError(t *testing.T) {
 	svc := newTestService()
 	svc.runErr = errors.New("worker failed 5 times in 5 minutes")
 	e := newEnv(t, hostConfigYAML, svc)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	done := make(chan error, 1)
 	go func() { done <- e.agent.Run(ctx) }()
 	select {

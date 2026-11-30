@@ -16,6 +16,8 @@ linters:
     - gocritic
     - gosec
     - misspell
+    # Fails on code `go fix` would modernize (Go 1.26+ idioms).
+    - modernize
     - nilerr
     - nolintlint
     - revive
@@ -25,7 +27,7 @@ linters:
   settings:
     gocognit:
       # Same limit as SonarQube's cognitive-complexity rule, so findings
-      # show up in `make lint` before they reach the PR.
+      # show up in `task lint` before they reach the PR.
       min-complexity: 15
     exhaustive:
       default-signifies-exhaustive: true

@@ -219,8 +219,7 @@ func (m *machine) reserve(t *rapid.T) {
 		if fits[0].Fits {
 			t.Fatalf("Evaluate said %s fits on %s, Reserve failed: %v", id, vm, err)
 		}
-		var nf *NotFitError
-		if !errors.As(err, &nf) {
+		if _, ok := errors.AsType[*NotFitError](err); !ok {
 			t.Fatalf("Reserve error %v is not a NotFitError", err)
 		}
 		return
