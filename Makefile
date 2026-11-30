@@ -75,6 +75,14 @@ lint: lint-go lint-proto ## Run all linters.
 lint-go: ## Run golangci-lint.
 	$(TOOL) golangci-lint run ./...
 
+# golangci-lint built for the host but run with GOOS=windows, so build-tagged
+# Windows files are linted too (`go tool` under GOOS=windows would build a
+# Windows binary that cannot run here).
+.PHONY: lint-windows
+lint-windows: ## Run golangci-lint on the Windows build (GOOS=windows).
+	$(GO) build -modfile=$(CURDIR)/tools/go.mod -o bin/golangci-lint github.com/golangci/golangci-lint/v2/cmd/golangci-lint
+	GOOS=windows bin/golangci-lint run ./...
+
 .PHONY: lint-proto
 lint-proto: ## Run buf lint on proto/.
 	$(BUF) lint

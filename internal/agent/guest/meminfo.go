@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -65,12 +66,7 @@ func parseMeminfoLine(line string, values map[string]int64) error {
 }
 
 func isMeminfoField(key string) bool {
-	for _, f := range meminfoFields {
-		if key == f {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(meminfoFields, key)
 }
 
 // parseKB converts ["<n>", "kB"] to bytes.

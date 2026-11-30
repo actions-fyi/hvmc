@@ -196,7 +196,7 @@ func TestSetStartupHang(t *testing.T) {
 func TestSetDynamicLimits(t *testing.T) {
 	e := newTestEnv(t, newFakeHost(loadFixture(t, "host")), testPolicy())
 	resp, err := e.client.SetDynamicLimits(testCtx(t), &agentv1.SetDynamicLimitsRequest{
-		VmName: "windows-dm-1", MinimumBytes: ptr(1 * gib), MaximumBytes: ptr(12 * gib),
+		VmName: "windows-dm-1", MinimumBytes: new(1 * gib), MaximumBytes: new(12 * gib),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -206,7 +206,7 @@ func TestSetDynamicLimits(t *testing.T) {
 		t.Errorf("after %v", dm)
 	}
 	// Only the maximum: the minimum stays.
-	resp, err = e.client.SetDynamicLimits(testCtx(t), &agentv1.SetDynamicLimitsRequest{VmName: "windows-dm-1", MaximumBytes: ptr(16 * gib)})
+	resp, err = e.client.SetDynamicLimits(testCtx(t), &agentv1.SetDynamicLimitsRequest{VmName: "windows-dm-1", MaximumBytes: new(16 * gib)})
 	if err != nil {
 		t.Fatal(err)
 	}
