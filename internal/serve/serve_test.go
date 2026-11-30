@@ -154,7 +154,7 @@ func TestDerivedScenario(t *testing.T) {
 	q := resource.MustParse
 	margin := q("1Gi")
 	hc := &v1alpha1.HostConfig{Spec: v1alpha1.HostConfigSpec{
-		DefaultMargin: ptr(q("2Gi")),
+		DefaultMargin: new(q("2Gi")),
 		Agents:        []v1alpha1.AgentSpec{{Name: "hyperv-1"}},
 		VMs: []v1alpha1.VMSpec{
 			{Name: "linux-1", GuestOS: v1alpha1.GuestOSLinux, Mode: v1alpha1.VMModeFixed, Base: q("3Gi")},
@@ -178,8 +178,6 @@ func TestDerivedScenario(t *testing.T) {
 		t.Errorf("fake.New(derived): %v", err)
 	}
 }
-
-func ptr[T any](v T) *T { return &v }
 
 func TestDerivedScenarioDefaults(t *testing.T) {
 	hc := &v1alpha1.HostConfig{Spec: v1alpha1.HostConfigSpec{VMs: []v1alpha1.VMSpec{
