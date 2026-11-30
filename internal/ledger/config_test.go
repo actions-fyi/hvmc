@@ -37,7 +37,7 @@ func TestConfigValidate(t *testing.T) {
 		{"bad mode", win(func(v *VMConfig) { v.Mode = "elastic" }), "mode"},
 		{"linux must be fixed", win(func(v *VMConfig) { v.GuestOS = GuestLinux }), "linux guests"},
 		{"bad guestOS", win(func(v *VMConfig) { v.GuestOS = "plan9" }), "guestOS"},
-		{"negative margin", win(func(v *VMConfig) { v.Margin = ptr(-Gi) }), "must not be negative"},
+		{"negative margin", win(func(v *VMConfig) { v.Margin = new(-Gi) }), "must not be negative"},
 		{"policy on fixed", win(func(v *VMConfig) { v.Mode = ModeFixed; v.Policy = &Policy{} }), "policy is only"},
 		{"policy min > max", win(func(v *VMConfig) { v.Policy = &Policy{Min: 2 * Gi, Max: Gi} }), "min ≤ max"},
 		{"probe with node", win(func(v *VMConfig) { v.Probe = true; v.Node = "n" }), "probe"},
@@ -59,7 +59,7 @@ func TestConfigValidate(t *testing.T) {
 }
 
 func TestConfigNormalize(t *testing.T) {
-	in := Config{VMs: []VMConfig{{Name: "vm-a", Margin: ptr(Gi), Policy: &Policy{Max: 8 * Gi}}}}
+	in := Config{VMs: []VMConfig{{Name: "vm-a", Margin: new(Gi), Policy: &Policy{Max: 8 * Gi}}}}
 	out := in.normalize()
 	if out.Step != DefaultStep || out.StaleAfter != DefaultStaleAfter || out.DMAccounting != DMAccountingMaximum || out.HostAgent != DefaultHostAgent {
 		t.Errorf("defaults not applied: %+v", out)

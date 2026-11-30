@@ -169,6 +169,4 @@ func readFile(t *testing.T, path string) []byte {
 	return b
 }
 
-func ptr[T any](v T) *T { return &v }
-
 func timestamp(t time.Time) *timestamppb.Timestamp { return timestamppb.New(t) }

@@ -16,7 +16,6 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/testing/protocmp"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -162,7 +161,7 @@ func TestGetMemoryWindowsCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := memory(4*gib, gib, t0)
-	want.CommitLimitBytes, want.CommitAvailableBytes = proto.Int64(limit), proto.Int64(avail)
+	want.CommitLimitBytes, want.CommitAvailableBytes = new(limit), new(avail)
 	if diff := cmp.Diff(want, got.GetMemory(), protocmp.Transform()); diff != "" {
 		t.Errorf("memory (-want +got):\n%s", diff)
 	}

@@ -165,9 +165,7 @@ func TestConcurrentControlAndRPCs(t *testing.T) {
 
 // repeatUntil calls f(0), f(1), ... on a new goroutine until stop is closed.
 func repeatUntil(wg *sync.WaitGroup, stop <-chan struct{}, f func(i int)) {
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		for i := 0; ; i++ {
 			select {
 			case <-stop:
@@ -176,7 +174,7 @@ func repeatUntil(wg *sync.WaitGroup, stop <-chan struct{}, f func(i int)) {
 			}
 			f(i)
 		}
-	}()
+	})
 }
 
 // drain receives from a stream until it ends.

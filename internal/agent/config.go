@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -197,9 +198,7 @@ func MergeConfigFile(path string, c Config) error {
 	if err := json.Unmarshal(j, &set); err != nil {
 		return err
 	}
-	for k, v := range set {
-		top[k] = v
-	}
+	maps.Copy(top, set)
 	if _, ok := top["vms"]; !ok && c.Role == RoleHost {
 		top["vms"] = []any{}
 	}

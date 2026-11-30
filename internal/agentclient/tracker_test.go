@@ -550,7 +550,7 @@ func TestDesiredPolicy(t *testing.T) {
 	if !ok || vm.Min != 4*gib || vm.Max != 60*gib {
 		t.Errorf("vm-a = %+v", vm)
 	}
-	e.hc.Spec.Capacity = ptr(mustQuantity("32Gi"))
+	e.hc.Spec.Capacity = new(mustQuantity("32Gi"))
 	vm, _ = agentclient.DesiredPolicy(e.hc, 64*gib).Lookup("vm-a")
 	if vm.Max != 28*gib {
 		t.Errorf("vm-a with spec.capacity = %+v", vm)
