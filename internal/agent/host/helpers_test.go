@@ -113,7 +113,7 @@ func (b *syncBuffer) entries(t *testing.T) []agent.AuditEntry {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	var out []agent.AuditEntry
-	for _, line := range bytes.Split(bytes.TrimSpace(b.buf.Bytes()), []byte("\n")) {
+	for line := range bytes.SplitSeq(bytes.TrimSpace(b.buf.Bytes()), []byte("\n")) {
 		if len(line) == 0 {
 			continue
 		}
@@ -269,8 +269,6 @@ func testPolicy() policy.Policy {
 		{Name: "windows-saved-1", Min: 2 * gib, Max: 16 * gib},
 	}}
 }
-
-func ptr[T any](v T) *T { return &v }
 
 func startupReq(vm string, n int64) *agentv1.SetStartupRequest {
 	return &agentv1.SetStartupRequest{VmName: vm, StartupBytes: n}

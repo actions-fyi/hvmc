@@ -76,6 +76,28 @@ func TestRotation(t *testing.T) {
 	}
 }
 
+// A guest agent addressed by dnsName rotates without a Reader: its SAN
+// comes from guestAgent.dnsName (node-mapped guests: envtest).
+func TestRotationGuest(t *testing.T) {
+	e := newEnv(t)
+	e.sync()
+	before, err := e.pool.Probe(e.ctx, "vm-a")
+	must(t, err)
+	cert, err := (&agentclient.Rotator{CA: e.ca, Events: e.events}).Rotate(e.ctx, e.hc, "vm-a", e.certs("vm-a"))
+	must(t, err)
+	if !slices.Equal(cert.DNSNames, []string{"vm-a.example.com"}) || cert.SerialNumber.Cmp(before.SerialNumber) == 0 {
+		t.Errorf("new certificate names %v, serial %v", cert.DNSNames, cert.SerialNumber)
+	}
+	served, err := e.pool.Probe(e.ctx, "vm-a")
+	must(t, err)
+	if served.SerialNumber.Cmp(cert.SerialNumber) != 0 {
+		t.Errorf("new connections see serial %v, want %v", served.SerialNumber, cert.SerialNumber)
+	}
+	if e.events.count("vm-a", agentclient.ReasonCertificateRotated) != 1 {
+		t.Errorf("events = %+v", e.events.events)
+	}
+}
+
 func TestTrackerRotatesWhenDue(t *testing.T) {
 	e := newEnv(t, failInstall(1))
 	tr := e.tracker(func(o *agentclient.TrackerOptions) {

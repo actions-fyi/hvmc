@@ -351,3 +351,16 @@ remotes:
       - GOOS
       - GOARCH
       - GOTOOLDIR
+  go-task/setup-task@v2.2.0:
+    sha: a00fbb05ce67b35648be3c78cbc9fd85354c757e
+    kind: action
+    using: node24
+    inputs:
+      version:
+        required: true
+        default: 3.x
+      repo-token:
+        default: ${{ github.token }}
+      max-retries:
+        default: '3'
+      checksum: {}

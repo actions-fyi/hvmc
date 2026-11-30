@@ -364,5 +364,3 @@ func eventually(t testing.TB, what string, cond func() bool) {
 		}
 	}
 }
-
-func ptr[T any](v T) *T { return &v }

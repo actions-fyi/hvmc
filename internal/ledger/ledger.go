@@ -9,6 +9,7 @@
 package ledger
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -378,9 +379,7 @@ func (l *Ledger) Snapshot() Snapshot {
 		Committed: c.committed, InFlight: c.inflight + c.debt, Pool: c.pool,
 		Agents: make(map[AgentName]AgentState, len(l.agents)),
 	}
-	for a, st := range l.agents {
-		s.Agents[a] = st
-	}
+	maps.Copy(s.Agents, l.agents)
 	for _, name := range c.names {
 		q := c.vms[name]
 		s.VMs = append(s.VMs, q.view(name))
