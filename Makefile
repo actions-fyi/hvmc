@@ -49,9 +49,10 @@ proto: ## Generate gRPC code from proto/ into internal/agentapi/ (buf).
 ##@ Verify
 
 .PHONY: test
-test: ## Run unit and envtest tests with the race detector.
+test: ## Run unit and envtest tests with the race detector (COVERPROFILE=file writes coverage).
 	@assets="$$($(SETUP_ENVTEST))" && echo "KUBEBUILDER_ASSETS=$$assets" && \
-		KUBEBUILDER_ASSETS="$$assets" CGO_ENABLED=1 $(GO) test -race ./...
+		KUBEBUILDER_ASSETS="$$assets" CGO_ENABLED=1 $(GO) test -race \
+		$(if $(COVERPROFILE),-covermode=atomic -coverprofile=$(COVERPROFILE)) ./...
 
 .PHONY: envtest
 envtest: ## Download envtest binaries and print their directory (export as KUBEBUILDER_ASSETS).
