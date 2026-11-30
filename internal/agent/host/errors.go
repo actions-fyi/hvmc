@@ -59,8 +59,7 @@ func (e *WorkerError) Error() string {
 
 // workerKind returns the kind of a *WorkerError in err's chain, or "".
 func workerKind(err error) string {
-	var we *WorkerError
-	if errors.As(err, &we) {
+	if we, ok := errors.AsType[*WorkerError](err); ok {
 		return we.Kind
 	}
 	return ""

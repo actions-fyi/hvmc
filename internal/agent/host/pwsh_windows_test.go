@@ -177,7 +177,7 @@ func TestPwshWrites(t *testing.T) {
 	if a := resp.GetResult().GetAfter(); a.GetStartupBytes() != 6*gib || a.GetAssignedBytes() != 0 {
 		t.Errorf("off VM: after %v", a)
 	}
-	lr, err := e.client.SetDynamicLimits(ctx, &agentv1.SetDynamicLimitsRequest{VmName: "windows-dm-1", MinimumBytes: ptr(gib), MaximumBytes: ptr(12 * gib)})
+	lr, err := e.client.SetDynamicLimits(ctx, &agentv1.SetDynamicLimitsRequest{VmName: "windows-dm-1", MinimumBytes: new(gib), MaximumBytes: new(12 * gib)})
 	if err != nil {
 		t.Fatal(err)
 	}

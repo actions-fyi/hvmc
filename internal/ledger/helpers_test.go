@@ -8,8 +8,6 @@ import (
 
 var t0 = time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 
-func ptr[T any](v T) *T { return &v }
-
 // testConfig has one VM per mode plus a policy-bounded static VM.
 func testConfig() Config {
 	cfg := DefaultConfig()
@@ -157,8 +155,7 @@ func pod(id RequestID, bytes int64, cands ...VMName) Request {
 }
 
 func reasonOf(err error) Reason {
-	var nf *NotFitError
-	if errors.As(err, &nf) {
+	if nf, ok := errors.AsType[*NotFitError](err); ok {
 		return nf.Fit.Reason
 	}
 	return ""

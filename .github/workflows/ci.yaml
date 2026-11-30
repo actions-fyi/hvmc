@@ -58,6 +58,8 @@ jobs:
             tools/go.sum
       - name: golangci-lint
         run: make lint-go
+      - name: golangci-lint (GOOS=windows)
+        run: make lint-windows
       - name: buf lint
         run: make lint-proto
       - name: ct lint

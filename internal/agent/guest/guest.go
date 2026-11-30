@@ -196,10 +196,10 @@ func unavailable(err error) error {
 func (r Reading) proto(at time.Time) *agentv1.GuestMemory {
 	m := &agentv1.GuestMemory{TotalBytes: r.Total, AvailableBytes: r.Available, ObservedAt: timestamppb.New(at)}
 	if r.CommitLimit != nil {
-		m.CommitLimitBytes = proto.Int64(*r.CommitLimit)
+		m.CommitLimitBytes = new(*r.CommitLimit)
 	}
 	if r.CommitAvailable != nil {
-		m.CommitAvailableBytes = proto.Int64(*r.CommitAvailable)
+		m.CommitAvailableBytes = new(*r.CommitAvailable)
 	}
 	return m
 }
