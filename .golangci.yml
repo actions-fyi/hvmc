@@ -16,6 +16,8 @@ linters:
     - gocritic
     - gosec
     - misspell
+    # Fails on code `go fix` would modernize (Go 1.26+ idioms).
+    - modernize
     - nilerr
     - nolintlint
     - revive
