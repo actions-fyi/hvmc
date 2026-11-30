@@ -354,7 +354,14 @@ func TestHungAgentFailsWithinCheckTimeout(t *testing.T) {
 	tr := e.tracker(func(o *agentclient.TrackerOptions) {
 		o.CallTimeout, o.CheckTimeout = time.Second, 100*time.Millisecond
 	})
-	tr.Poll(e.ctx)
+	// The first poll also dials the agent (TCP and TLS on loopback), which a
+	// cold CI runner may not finish within the 100ms Check timeout; poll
+	// until the connection is up. Only the hung polls below are timed.
+	for range 5 {
+		if tr.Poll(e.ctx); e.state(tr, "host") == ledger.AgentReady {
+			break
+		}
+	}
 	e.wantState(tr, "host", ledger.AgentReady)
 	must(t, e.sim.SetHang("host", "*"))
 	for range agentclient.DefaultFailureThreshold {
