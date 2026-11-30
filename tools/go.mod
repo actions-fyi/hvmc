@@ -1,6 +1,6 @@
 // Build and code-generation tools, pinned here so they do not enter the
 // dependency graph of the main module. Run them with
-// `go tool -modfile=tools/go.mod <tool>` (the Makefile does this).
+// `go tool -modfile=tools/go.mod <tool>` (Taskfile.yml does this).
 module github.com/matfax/hvmc/tools
 
 go 1.27
