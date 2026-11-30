@@ -7,10 +7,12 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Makefile versions annotated with '# renovate: datasource=... depName=...' on the line above.",
-      "managerFilePatterns": ["/(^|/)Makefile$/"],
+      "description": "Taskfile.yml versions annotated with '# renovate: datasource=... depName=...' on the line above.",
+      "managerFilePatterns": [
+        "/(^|/)Taskfile\\.yml$/"
+      ],
       "matchStrings": [
-        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\S+\\s*[:?]?=\\s*(?<currentValue>\\S+)"
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\s*\\S+:\\s*(?<currentValue>\\S+)"
       ]
     }
   ]
