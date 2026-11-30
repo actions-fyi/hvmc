@@ -1,7 +1,7 @@
 #!/bin/sh
 # Copies the CRDs controller-gen writes to config/crd/bases into the Helm chart
 # as regular templates (DESIGN §11: helm upgrade updates them, helm uninstall
-# removes them unless crds.keep). Run by `make manifests`, so the chart never
+# removes them unless crds.keep). Run by `task manifests`, so the chart never
 # drifts from the API types; CI's generated-code check covers the copies.
 set -eu
 
@@ -18,7 +18,7 @@ for f in "$src"/*.yaml; do
 			failed = 1
 			exit 1
 		}
-		NR == 1 { print "{{- /* Generated from " src " by make manifests. DO NOT EDIT. */}}" }
+		NR == 1 { print "{{- /* Generated from " src " by task manifests. DO NOT EDIT. */}}" }
 		/^  name: / && !labels {
 			print "  labels:"
 			print "    {{- include \"hvmc.labels\" . | nindent 4 }}"

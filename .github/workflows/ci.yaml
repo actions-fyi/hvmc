@@ -24,26 +24,33 @@ jobs:
           cache-dependency-path: |
             go.sum
             tools/go.sum
+      - name: Set up Task
+        # The version the organization's Test Go workflow runs (TASK_VERSION),
+        # with the checksum of its task_linux_amd64.tar.gz release asset.
+        uses: go-task/setup-task@v2.2.0
+        with:
+          version: 3.54.0
+          checksum: 680859dbb4d881a9c72d4d9a8f510825450849af8567deacd7302c01124416fb
       - name: Generated code is up to date
-        # Covers controller-gen and buf (make generate runs make proto); new
-        # untracked files count as a difference too.
+        # Covers controller-gen and buf (task generate runs deepcopy,
+        # manifests and proto); new untracked files count as a difference too.
         run: |
-          make generate
+          task generate
           git add --intent-to-add .
           git diff --exit-code
           test -z "$(git status --porcelain)" || { git status --porcelain; exit 1; }
       - name: Helm chart (lint, golden tests)
-        run: make helm-lint
+        run: task helm-lint
       - name: Envtest binaries
-        run: make envtest
+        run: task envtest
       - name: Test (unit and envtest)
-        run: make test
+        run: task test
       - name: Ledger coverage (>= 95 %)
-        run: make test-ledger-coverage
+        run: task test-ledger-coverage
       - name: Build
-        run: make build build-agent-linux build-agent-windows
+        run: task build build-agent-linux build-agent-windows
       - name: Build image (no push)
-        run: make ko-build
+        run: task ko-build
 
   lint:
     name: lint
@@ -56,14 +63,21 @@ jobs:
           cache-dependency-path: |
             go.sum
             tools/go.sum
+      - name: Set up Task
+        # The version the organization's Test Go workflow runs (TASK_VERSION),
+        # with the checksum of its task_linux_amd64.tar.gz release asset.
+        uses: go-task/setup-task@v2.2.0
+        with:
+          version: 3.54.0
+          checksum: 680859dbb4d881a9c72d4d9a8f510825450849af8567deacd7302c01124416fb
       - name: golangci-lint
-        run: make lint-go
+        run: task lint-go
       - name: golangci-lint (GOOS=windows)
-        run: make lint-windows
+        run: task lint-windows
       - name: buf lint
-        run: make lint-proto
+        run: task lint-proto
       - name: ct lint
-        run: make ct-lint
+        run: task ct-lint
       - name: buf breaking (against main)
         run: |
           git fetch --no-tags --depth=1 origin main
@@ -74,7 +88,7 @@ jobs:
           against="$RUNNER_TEMP/buf-against"
           mkdir -p "$against"
           git archive FETCH_HEAD | tar -x -C "$against"
-          make proto-breaking BUF_AGAINST="$against"
+          task proto-breaking BUF_AGAINST="$against"
 
   ct-install:
     # The chart on a real cluster (DESIGN §11, §12): kind, the image built

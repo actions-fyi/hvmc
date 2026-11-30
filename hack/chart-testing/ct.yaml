@@ -1,5 +1,5 @@
-# chart-testing configuration, used by `make ct-lint` (and later ct install).
-# lint-conf and chart-yaml-schema come from the pinned ct module (Makefile).
+# chart-testing configuration, used by `task ct-lint` (and later ct install).
+# lint-conf and chart-yaml-schema come from the pinned ct module (Taskfile.yml).
 target-branch: main
 chart-dirs:
   - charts

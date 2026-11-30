@@ -72,14 +72,14 @@ func runMain(m *testing.M) int {
 }
 
 // requireEnvtest skips the test when no envtest binaries are available,
-// except in CI (CI=true), where envtest is mandatory; `make test` provides
+// except in CI (CI=true), where envtest is mandatory; `task test` provides
 // the binaries.
 func requireEnvtest(t *testing.T) {
 	t.Helper()
 	if k8sClient != nil {
 		return
 	}
-	msg := "KUBEBUILDER_ASSETS is not set; run `make test` (or `make envtest`) to download the envtest binaries"
+	msg := "KUBEBUILDER_ASSETS is not set; run `task test` (or `task envtest`) to download the envtest binaries"
 	if os.Getenv("CI") == "true" {
 		t.Fatal(msg)
 	}
