@@ -1,16 +1,24 @@
 # The organization's required "Test Go" workflow runs task `ci` from this file
-# when it exists, instead of its plain per-module checks (go vet and go test
-# in every go.mod). Those cannot work here: tools/ is a module of pinned tools
-# without Go packages, and the envtest suites need the binaries `make test`
-# downloads. The Makefile stays the source of the commands.
+# when it exists, instead of its plain per-module checks (go vet, go test and
+# golangci-lint in every go.mod). Those cannot work here: tools/ is a module
+# of pinned tools without Go packages, and the envtest suites need the
+# binaries `make test` downloads. In this mode the workflow does not lint, so
+# `ci` does; and it fails when a tracked file changed, which catches generated
+# code that was not committed. The Makefile stays the source of the commands;
+# ci is defined here, not included, because the workflow reads it with yq.
+# Windows tests, the systemd service test, kind and buf breaking stay in
+# .github/workflows/ci.yaml.
 version: "3"
 
 tasks:
   ci:
-    desc: Module, build and test checks (unit and envtest), for the Test Go workflow.
+    desc: Modules, generated code, lint, build, tests (unit and envtest) and chart, for the Test Go workflow.
     cmds:
       - go mod verify
       - go mod tidy -diff
       - cd tools && go mod verify && go mod tidy -diff
+      - make generate
+      - make lint
       - go build ./...
       - make test COVERPROFILE=coverage.out
+      - make helm-lint
