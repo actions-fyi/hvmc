@@ -534,7 +534,7 @@ func firewallRulesOnMachine(t *testing.T) []string {
 		t.Fatalf("list firewall rules: %v\n%s", err, out)
 	}
 	var rules []string
-	for _, l := range strings.Split(string(bytes.TrimSpace(out)), "\n") {
+	for l := range strings.SplitSeq(string(bytes.TrimSpace(out)), "\n") {
 		if l = strings.TrimSpace(l); l != "" {
 			rules = append(rules, l)
 		}

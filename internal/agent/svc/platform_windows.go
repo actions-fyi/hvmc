@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 	"unsafe"
@@ -229,16 +230,17 @@ func stateOf(s svc.State) State {
 
 // serviceConfig is the SCM configuration of spec.
 func serviceConfig(spec ServiceSpec) mgr.Config {
-	cmd := syscall.EscapeArg(spec.Binary)
+	var cmd strings.Builder
+	cmd.WriteString(syscall.EscapeArg(spec.Binary))
 	for _, a := range spec.Args {
-		cmd += " " + syscall.EscapeArg(a)
+		cmd.WriteString(" " + syscall.EscapeArg(a))
 	}
 	return mgr.Config{
 		ServiceType:      windows.SERVICE_WIN32_OWN_PROCESS,
 		StartType:        mgr.StartAutomatic,
 		DelayedAutoStart: true,
 		ErrorControl:     mgr.ErrorNormal,
-		BinaryPathName:   cmd,
+		BinaryPathName:   cmd.String(),
 		DisplayName:      spec.DisplayName,
 		Description:      spec.Description,
 		ServiceStartName: spec.Account,
