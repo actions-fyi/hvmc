@@ -71,9 +71,13 @@ tasks:
   deepcopy:
     desc: Generate DeepCopy methods for the API types.
     sources:
+      # The generated file and the tool versions count as inputs too, so a
+      # hand edit or a tool bump regenerates (as CI, which has no .task/
+      # cache, would).
       - api/**/*.go
-      - exclude: api/**/zz_generated.deepcopy.go
       - hack/boilerplate.go.txt
+      - tools/go.mod
+      - tools/go.sum
     generates:
       - api/v1alpha1/zz_generated.deepcopy.go
     cmds:
@@ -83,8 +87,11 @@ tasks:
     desc: Generate CRDs into config/crd/bases and the Helm chart's templates (needs sh and awk).
     sources:
       - api/**/*.go
-      - exclude: api/**/zz_generated.deepcopy.go
       - hack/chart-crds.sh
+      - tools/go.mod
+      - tools/go.sum
+      - config/crd/bases/*.yaml
+      - '{{.CHART}}/templates/crds/*.yaml'
     generates:
       - config/crd/bases/*.yaml
       - '{{.CHART}}/templates/crds/*.yaml'
@@ -98,6 +105,9 @@ tasks:
       - proto/**/*.proto
       - buf.yaml
       - buf.gen.yaml
+      - tools/go.mod
+      - tools/go.sum
+      - internal/agentapi/hvmc/**/*.go
     generates:
       - internal/agentapi/hvmc/**/*.go
     cmds:
