@@ -9,6 +9,7 @@ workflows:
     '.github/workflows/ci.yaml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-go@v7.1.0'
+        - 'go-task/setup-task@v2.2.0'
     '.github/workflows/claude.yml': []
     '.github/workflows/codeql.yml': []
     '.github/workflows/coverage.yml': []
@@ -29,3 +30,8 @@ dependencies:
         commit: 'sha1-d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
         owner_id: 44036562
         repo_id: 192624594
+    'go-task/setup-task@v2.2.0':
+        ref: 'v2.2.0'
+        commit: 'sha1-a00fbb05ce67b35648be3c78cbc9fd85354c757e'
+        owner_id: 26048825
+        repo_id: 1054141549

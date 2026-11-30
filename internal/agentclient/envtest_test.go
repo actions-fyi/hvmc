@@ -82,7 +82,7 @@ func runMain(m *testing.M) int {
 }
 
 // requireEnvtest skips the test when no envtest binaries are available,
-// except in CI (CI=true), where envtest is mandatory; `make test` provides
+// except in CI (CI=true), where envtest is mandatory; `task test` provides
 // the binaries.
 func requireEnvtest(t *testing.T) {
 	t.Helper()
@@ -92,7 +92,7 @@ func requireEnvtest(t *testing.T) {
 	if os.Getenv("CI") == "true" {
 		t.Fatal("envtest binaries missing (KUBEBUILDER_ASSETS unset) in CI")
 	}
-	t.Skip("KUBEBUILDER_ASSETS unset; run `make test`")
+	t.Skip("KUBEBUILDER_ASSETS unset; run `task test`")
 }
 
 // teeSink sends events to several sinks.
