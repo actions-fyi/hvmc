@@ -133,13 +133,13 @@ func TestSetStartupErrors(t *testing.T) {
 		{name: "below policy min", vm: "vm-a", bytes: 2 * gib, want: codes.PermissionDenied},
 		{name: "above policy max", vm: "vm-a", bytes: 18 * gib, want: codes.PermissionDenied},
 		{name: "saved VM", vm: "vm-a", bytes: 10 * gib, want: codes.FailedPrecondition, edit: func(sc *fake.Scenario) {
-			sc.VMs[1].State, sc.VMs[1].Assigned = "Saved", ptr(fake.Bytes(0))
+			sc.VMs[1].State, sc.VMs[1].Assigned = "Saved", new(fake.Bytes(0))
 		}},
 		{name: "saved VM above policy max", vm: "vm-a", bytes: 18 * gib, want: codes.FailedPrecondition, edit: func(sc *fake.Scenario) {
-			sc.VMs[1].State, sc.VMs[1].Assigned = "Saved", ptr(fake.Bytes(0))
+			sc.VMs[1].State, sc.VMs[1].Assigned = "Saved", new(fake.Bytes(0))
 		}},
 		{name: "saved VM not in policy", vm: "vm-unmanaged", bytes: 6 * gib, want: codes.PermissionDenied, edit: func(sc *fake.Scenario) {
-			sc.VMs[3].State, sc.VMs[3].Assigned = "Saved", ptr(fake.Bytes(0))
+			sc.VMs[3].State, sc.VMs[3].Assigned = "Saved", new(fake.Bytes(0))
 		}},
 		{name: "host out of memory", vm: "vm-a", bytes: 16 * gib, want: codes.ResourceExhausted, edit: func(sc *fake.Scenario) {
 			sc.Host.Overhead = 32 * fake.GiB // free 2Gi
@@ -171,23 +171,23 @@ func TestSetDynamicLimits(t *testing.T) {
 		min, max *int64
 		want     codes.Code
 	}{
-		{name: "no VM name", max: ptr(16 * gib), want: codes.InvalidArgument},
+		{name: "no VM name", max: new(16 * gib), want: codes.InvalidArgument},
 		{name: "neither limit", vm: "vm-dm", want: codes.InvalidArgument},
-		{name: "misaligned", vm: "vm-dm", max: ptr(16*gib + mib), want: codes.InvalidArgument},
-		{name: "min above max", vm: "vm-dm", min: ptr(8 * gib), max: ptr(6 * gib), want: codes.InvalidArgument},
-		{name: "min above current max", vm: "vm-dm", min: ptr(14 * gib), want: codes.InvalidArgument},
-		{name: "unknown VM", vm: "vm-nope", max: ptr(16 * gib), want: codes.NotFound},
-		{name: "not in policy", vm: "vm-unmanaged", max: ptr(16 * gib), want: codes.PermissionDenied},
-		{name: "fixed VM", vm: "linux-node-1", max: ptr(16 * gib), want: codes.FailedPrecondition},
-		{name: "static VM", vm: "vm-a", max: ptr(16 * gib), want: codes.FailedPrecondition},
-		{name: "lower max", vm: "vm-dm", max: ptr(10 * gib), want: codes.FailedPrecondition},
-		{name: "raise min", vm: "vm-dm", min: ptr(6 * gib), want: codes.FailedPrecondition},
-		{name: "min below policy", vm: "vm-dm", min: ptr(1 * gib), want: codes.PermissionDenied},
-		{name: "max above policy", vm: "vm-dm", max: ptr(32 * gib), want: codes.PermissionDenied},
-		{name: "min below policy, lower max", vm: "vm-dm", min: ptr(1 * gib), max: ptr(10 * gib), want: codes.FailedPrecondition},
-		{name: "raise max", vm: "vm-dm", max: ptr(16 * gib), want: codes.OK},
-		{name: "lower min", vm: "vm-dm", min: ptr(2 * gib), want: codes.OK},
-		{name: "same values", vm: "vm-dm", min: ptr(4 * gib), max: ptr(12 * gib), want: codes.OK},
+		{name: "misaligned", vm: "vm-dm", max: new(16*gib + mib), want: codes.InvalidArgument},
+		{name: "min above max", vm: "vm-dm", min: new(8 * gib), max: new(6 * gib), want: codes.InvalidArgument},
+		{name: "min above current max", vm: "vm-dm", min: new(14 * gib), want: codes.InvalidArgument},
+		{name: "unknown VM", vm: "vm-nope", max: new(16 * gib), want: codes.NotFound},
+		{name: "not in policy", vm: "vm-unmanaged", max: new(16 * gib), want: codes.PermissionDenied},
+		{name: "fixed VM", vm: "linux-node-1", max: new(16 * gib), want: codes.FailedPrecondition},
+		{name: "static VM", vm: "vm-a", max: new(16 * gib), want: codes.FailedPrecondition},
+		{name: "lower max", vm: "vm-dm", max: new(10 * gib), want: codes.FailedPrecondition},
+		{name: "raise min", vm: "vm-dm", min: new(6 * gib), want: codes.FailedPrecondition},
+		{name: "min below policy", vm: "vm-dm", min: new(1 * gib), want: codes.PermissionDenied},
+		{name: "max above policy", vm: "vm-dm", max: new(32 * gib), want: codes.PermissionDenied},
+		{name: "min below policy, lower max", vm: "vm-dm", min: new(1 * gib), max: new(10 * gib), want: codes.FailedPrecondition},
+		{name: "raise max", vm: "vm-dm", max: new(16 * gib), want: codes.OK},
+		{name: "lower min", vm: "vm-dm", min: new(2 * gib), want: codes.OK},
+		{name: "same values", vm: "vm-dm", min: new(4 * gib), max: new(12 * gib), want: codes.OK},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -215,9 +215,9 @@ func TestSetDynamicLimits(t *testing.T) {
 func TestSetDynamicLimitsChecksChangedSettingsOnly(t *testing.T) {
 	e := newEnv(t, func(sc *fake.Scenario) { sc.Policy.VMs[2].Min = 6 * fake.GiB })
 	ctx := testCtx(t)
-	_, err := e.host.SetDynamicLimits(ctx, &agentv1.SetDynamicLimitsRequest{VmName: "vm-dm", MaximumBytes: ptr(16 * gib)})
+	_, err := e.host.SetDynamicLimits(ctx, &agentv1.SetDynamicLimitsRequest{VmName: "vm-dm", MaximumBytes: new(16 * gib)})
 	e.must(err)
-	_, err = e.host.SetDynamicLimits(ctx, &agentv1.SetDynamicLimitsRequest{VmName: "vm-dm", MinimumBytes: ptr(4 * gib)})
+	_, err = e.host.SetDynamicLimits(ctx, &agentv1.SetDynamicLimitsRequest{VmName: "vm-dm", MinimumBytes: new(4 * gib)})
 	wantCode(t, err, codes.PermissionDenied)
 }
 
@@ -297,7 +297,7 @@ func TestShrinkRefusedPartialAndDrift(t *testing.T) {
 
 func testShrinkRefused(t *testing.T) {
 	ctx := testCtx(t)
-	e := newEnv(t, func(sc *fake.Scenario) { sc.VMs[1].ShrinkFloor = ptr(8 * fake.GiB) })
+	e := newEnv(t, func(sc *fake.Scenario) { sc.VMs[1].ShrinkFloor = new(8 * fake.GiB) })
 	_, err := e.host.SetStartup(ctx, &agentv1.SetStartupRequest{VmName: "vm-a", StartupBytes: 6 * gib})
 	wantCode(t, err, codes.Aborted)
 	r := resizeDetails(t, err)
@@ -311,7 +311,7 @@ func testShrinkRefused(t *testing.T) {
 
 func testShrinkPartial(t *testing.T) {
 	ctx := testCtx(t)
-	e := newEnv(t, func(sc *fake.Scenario) { sc.VMs[1].ShrinkFloor = ptr(6 * fake.GiB) })
+	e := newEnv(t, func(sc *fake.Scenario) { sc.VMs[1].ShrinkFloor = new(6 * fake.GiB) })
 	_, err := e.host.SetStartup(ctx, &agentv1.SetStartupRequest{VmName: "vm-a", StartupBytes: 4 * gib})
 	wantCode(t, err, codes.Aborted)
 	if got := e.vm(ctx, "vm-a"); got.GetAssignedBytes() != 6*gib || got.GetStartupBytes() != 6*gib {
@@ -328,7 +328,7 @@ func testShrinkPartial(t *testing.T) {
 func testShrinkDrift(t *testing.T) {
 	ctx := testCtx(t)
 	e := newEnv(t, func(sc *fake.Scenario) {
-		sc.VMs[1].ShrinkFloor = ptr(8 * fake.GiB)
+		sc.VMs[1].ShrinkFloor = new(8 * fake.GiB)
 		sc.VMs[1].StartupDrift = true
 	})
 	_, err := e.host.SetStartup(ctx, &agentv1.SetStartupRequest{VmName: "vm-a", StartupBytes: 6 * gib})
@@ -360,7 +360,7 @@ func TestVMMSDown(t *testing.T) {
 	wantCode(t, err, codes.Unavailable)
 	_, err = e.host.ListVMs(ctx, &agentv1.ListVMsRequest{})
 	wantCode(t, err, codes.Unavailable)
-	_, err = e.host.SetDynamicLimits(ctx, &agentv1.SetDynamicLimitsRequest{VmName: "vm-dm", MaximumBytes: ptr(16 * gib)})
+	_, err = e.host.SetDynamicLimits(ctx, &agentv1.SetDynamicLimitsRequest{VmName: "vm-dm", MaximumBytes: new(16 * gib)})
 	wantCode(t, err, codes.Unavailable)
 	again, err := e.host.WatchVMs(ctx, &agentv1.WatchVMsRequest{})
 	e.must(err)

@@ -34,7 +34,7 @@ func TestMain(m *testing.M) {
 func runHelperWorker(name string) int {
 	t := &testing.T{}
 	h := newFakeHost(loadFixture(t, name))
-	for _, op := range strings.Split(os.Getenv(helperHangEnv), ",") {
+	for op := range strings.SplitSeq(os.Getenv(helperHangEnv), ",") {
 		if op != "" {
 			h.hangOps[op] = true
 		}

@@ -73,8 +73,7 @@ func execute(e env, args []string, stdout, stderr io.Writer) int {
 		return ExitOK
 	}
 	_, _ = fmt.Fprintf(stderr, "Error: %v\n", err)
-	var ue *usageError
-	if errors.As(err, &ue) {
+	if _, ok := errors.AsType[*usageError](err); ok {
 		_, _ = fmt.Fprint(stderr, cmd.UsageString())
 		return ExitUsage
 	}

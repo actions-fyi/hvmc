@@ -31,11 +31,11 @@ func scenarioFrom(f *fixture, pol policy.Policy) *fake.Scenario {
 	for _, v := range f.VMs {
 		spec := fake.VMSpec{
 			Name: v.Name, ID: v.ID, State: fake.HyperVState(v.State),
-			Startup: fake.Bytes(v.StartupBytes), Assigned: ptr(fake.Bytes(v.AssignedBytes)),
+			Startup: fake.Bytes(v.StartupBytes), Assigned: new(fake.Bytes(v.AssignedBytes)),
 			StartupDrift: v.StartupDrift,
 		}
 		if v.ShrinkFloorBytes != nil {
-			spec.ShrinkFloor = ptr(fake.Bytes(*v.ShrinkFloorBytes))
+			spec.ShrinkFloor = new(fake.Bytes(*v.ShrinkFloorBytes))
 		}
 		if v.DynamicMemoryEnabled {
 			spec.DynamicMemory = &fake.DynamicMemorySpec{
@@ -121,23 +121,23 @@ func parityCases() []parityCase {
 		{name: "startup: vmms down", fixture: "vmms-down", call: startup("windows-node-1", 10*gib), want: codes.Unavailable},
 		{name: "startup: vmms down, invalid", fixture: "vmms-down", call: startup("windows-node-1", 1), want: codes.InvalidArgument},
 
-		{name: "limits: no name", call: limits("", nil, ptr(8*gib)), want: codes.InvalidArgument},
+		{name: "limits: no name", call: limits("", nil, new(8*gib)), want: codes.InvalidArgument},
 		{name: "limits: nothing set", call: limits("windows-dm-1", nil, nil), want: codes.InvalidArgument},
-		{name: "limits: misaligned", call: limits("windows-dm-1", nil, ptr(gib+1)), want: codes.InvalidArgument},
-		{name: "limits: min above max", call: limits("windows-dm-1", ptr(4*gib), ptr(2*gib)), want: codes.InvalidArgument},
-		{name: "limits: new min above current max", call: limits("windows-dm-1", ptr(10*gib), nil), want: codes.InvalidArgument},
-		{name: "limits: no such VM", call: limits("nope", nil, ptr(8*gib)), want: codes.NotFound},
-		{name: "limits: not listed", call: limits("windows-off-1", nil, ptr(8*gib)), want: codes.PermissionDenied},
-		{name: "limits: fixed VM", call: limits("linux-node-1", nil, ptr(16*gib)), want: codes.FailedPrecondition},
-		{name: "limits: static VM", call: limits("windows-node-1", nil, ptr(16*gib)), want: codes.FailedPrecondition},
-		{name: "limits: max lowered", call: limits("windows-dm-1", nil, ptr(4*gib)), want: codes.FailedPrecondition},
-		{name: "limits: min raised", call: limits("windows-dm-1", ptr(3*gib), nil), want: codes.FailedPrecondition},
-		{name: "limits: max above policy", call: limits("windows-dm-1", nil, ptr(20*gib)), want: codes.PermissionDenied},
-		{name: "limits: min below policy", call: limits("windows-dm-1", ptr(512*mib), nil), want: codes.PermissionDenied},
-		{name: "limits: direction ranks before bounds", call: limits("windows-dm-1", ptr(512*mib), ptr(4*gib)), want: codes.FailedPrecondition},
-		{name: "limits: only the set limit is checked", call: limits("windows-dm-1", nil, ptr(12*gib)), want: codes.OK},
-		{name: "limits: both", call: limits("windows-dm-1", ptr(1*gib), ptr(16*gib)), want: codes.OK},
-		{name: "limits: vmms down", fixture: "vmms-down", call: limits("windows-dm-1", nil, ptr(12*gib)), want: codes.Unavailable},
+		{name: "limits: misaligned", call: limits("windows-dm-1", nil, new(gib+1)), want: codes.InvalidArgument},
+		{name: "limits: min above max", call: limits("windows-dm-1", new(4*gib), new(2*gib)), want: codes.InvalidArgument},
+		{name: "limits: new min above current max", call: limits("windows-dm-1", new(10*gib), nil), want: codes.InvalidArgument},
+		{name: "limits: no such VM", call: limits("nope", nil, new(8*gib)), want: codes.NotFound},
+		{name: "limits: not listed", call: limits("windows-off-1", nil, new(8*gib)), want: codes.PermissionDenied},
+		{name: "limits: fixed VM", call: limits("linux-node-1", nil, new(16*gib)), want: codes.FailedPrecondition},
+		{name: "limits: static VM", call: limits("windows-node-1", nil, new(16*gib)), want: codes.FailedPrecondition},
+		{name: "limits: max lowered", call: limits("windows-dm-1", nil, new(4*gib)), want: codes.FailedPrecondition},
+		{name: "limits: min raised", call: limits("windows-dm-1", new(3*gib), nil), want: codes.FailedPrecondition},
+		{name: "limits: max above policy", call: limits("windows-dm-1", nil, new(20*gib)), want: codes.PermissionDenied},
+		{name: "limits: min below policy", call: limits("windows-dm-1", new(512*mib), nil), want: codes.PermissionDenied},
+		{name: "limits: direction ranks before bounds", call: limits("windows-dm-1", new(512*mib), new(4*gib)), want: codes.FailedPrecondition},
+		{name: "limits: only the set limit is checked", call: limits("windows-dm-1", nil, new(12*gib)), want: codes.OK},
+		{name: "limits: both", call: limits("windows-dm-1", new(1*gib), new(16*gib)), want: codes.OK},
+		{name: "limits: vmms down", fixture: "vmms-down", call: limits("windows-dm-1", nil, new(12*gib)), want: codes.Unavailable},
 
 		{name: "GetHost: vmms down", fixture: "vmms-down", call: func(c agentv1.HostAgentClient) error {
 			_, err := c.GetHost(ctxBackground(), &agentv1.GetHostRequest{})
