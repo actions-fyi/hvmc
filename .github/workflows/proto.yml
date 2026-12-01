@@ -1,6 +1,6 @@
-name: Proto
+name: Validate
 # buf breaking: the proto/ of a pull request against main's. buf lint is part
-# of task ci (Test workflow).
+# of task ci (go.yml).
 on:
   pull_request:
 
@@ -12,8 +12,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  breaking:
-    name: buf breaking
+  proto:
+    name: Proto
     runs-on: ubuntu-24.04-firewall
     steps:
       - uses: actions/checkout@v7.0.1

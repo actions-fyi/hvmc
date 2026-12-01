@@ -1,7 +1,7 @@
 name: Build
-# Builds the coordinator binary, both agent archives' binaries and the image
-# (ko, never pushed). Tests, lint and generated code are the Test workflow's
-# (task ci; the org ruleset's Test Go on pull requests).
+# The agent binaries for Linux and Windows (task build-agent-linux,
+# build-agent-windows) and the coordinator binary (task build). Tests, lint
+# and generated code are go.yml's (Test / Go, task ci).
 on:
   push:
     branches: [main]
@@ -11,12 +11,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-${{ github.ref }}
+  group: agents-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: build
+  agents:
+    name: Agents
     runs-on: ubuntu-24.04-firewall
     steps:
       - uses: actions/checkout@v7.0.1
@@ -35,5 +35,3 @@ jobs:
           checksum: 680859dbb4d881a9c72d4d9a8f510825450849af8567deacd7302c01124416fb
       - name: Build
         run: task build build-agent-linux build-agent-windows
-      - name: Build image (no push)
-        run: task ko-build

@@ -1,6 +1,6 @@
-name: Windows
+name: Test
 # Builds and tests the module on a Windows runner (the agent's Windows code,
-# the pwsh worker protocol tests). The Test workflow runs on Linux only.
+# the pwsh worker protocol tests). go.yml's task ci runs on Linux only.
 on:
   push:
     branches: [main]
@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   windows:
-    name: windows (test)
+    name: Windows
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@v7.0.1

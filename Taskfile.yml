@@ -8,10 +8,11 @@
 # The organization's required "Test Go" workflow runs task `ci` from this file
 # (it reads the file with yq, so ci must stay defined here, not included). In
 # that mode the workflow does not lint, and it fails when a tracked file
-# changed, which catches generated code that was not committed. The builds,
-# Windows tests, chart-testing and buf breaking run in the Build, Windows,
-# Chart and Proto workflows (.github/workflows/build.yml, windows.yml,
-# chart.yml, proto.yml).
+# changed, which catches generated code that was not committed. Other checks
+# have workflows of their own in .github/workflows: Test / Windows
+# (windows.yml), Test / Chart (chart.yml: ct lint, ct install), Build / Agents
+# (agents.yml), Build / Image (image.yml) and Validate / Proto (proto.yml:
+# buf breaking).
 version: "3"
 
 set: [errexit, pipefail]
