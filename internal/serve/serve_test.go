@@ -2,6 +2,7 @@ package serve
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -174,6 +175,10 @@ func TestDerivedScenario(t *testing.T) {
 	if sc.Guests[0].OS != fake.OSLinux || sc.Guests[1].OS != fake.OSWindows {
 		t.Errorf("guests = %+v", sc.Guests)
 	}
+	// Windows guests have a page file, so check finds no §10 warning.
+	if sc.Guests[0].PageFile != 0 || sc.Guests[1].PageFile != sc.Guests[1].Total {
+		t.Errorf("page files = %v, %v", sc.Guests[0].PageFile, sc.Guests[1].PageFile)
+	}
 	if _, err := fake.New(sc); err != nil {
 		t.Errorf("fake.New(derived): %v", err)
 	}
@@ -225,5 +230,107 @@ func checkVMStatuses(t *testing.T, vms []v1alpha1.VMStatus) {
 	}
 	if b.State != v1alpha1.VMStateUnknown || b.Used != nil || b.Available != nil || b.Leased == nil || !b.Leased.IsZero() {
 		t.Errorf("vm-b = %+v", b)
+	}
+}
+
+func TestPolicyCondition(t *testing.T) {
+	refused := fmt.Errorf("agent host: ProposePolicy: digest mismatch (InvalidArgument)")
+	cases := []struct {
+		name    string
+		policy  *agentclient.PolicyStatus
+		status  metav1.ConditionStatus
+		reason  string
+		message string
+	}{
+		{"unknown", nil, metav1.ConditionUnknown, ReasonPolicyUnknown, "no policy reported yet"},
+		{"in sync", &agentclient.PolicyStatus{InSync: true, Active: "a", Desired: "a"}, metav1.ConditionTrue, ReasonPolicyInSync, "active policy a"},
+		{
+			"pending", &agentclient.PolicyStatus{Active: "a", Desired: "b", Pending: "b"}, metav1.ConditionFalse, ReasonPolicyPending,
+			"proposed policy b awaits activation on the host; active policy a",
+		},
+		{
+			"pending an older digest", &agentclient.PolicyStatus{Active: "a", Desired: "c", Pending: "b"}, metav1.ConditionFalse, ReasonPolicyOutOfSync,
+			"active policy a, derived from HostConfig c",
+		},
+		{
+			"proposal failed", &agentclient.PolicyStatus{Active: "a", Desired: "b", Err: refused}, metav1.ConditionFalse, ReasonPolicyProposalFailed,
+			"proposing policy b failed: " + refused.Error(),
+		},
+		{
+			"out of sync", &agentclient.PolicyStatus{Active: "a", Desired: "b"}, metav1.ConditionFalse, ReasonPolicyOutOfSync,
+			"active policy a, derived from HostConfig b",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			st := agentStatus(agentclient.AgentStatus{Name: "host", Role: agentclient.RoleHost, State: ledger.AgentReady, Policy: tc.policy}, nil, 1)
+			c := meta.FindStatusCondition(st.Conditions, v1alpha1.ConditionPolicyInSync)
+			if c == nil || c.Status != tc.status || c.Reason != tc.reason || c.Message != tc.message {
+				t.Errorf("PolicyInSync = %+v, want %s %s %q", c, tc.status, tc.reason, tc.message)
+			}
+		})
+	}
+}
+
+func TestPageFileCondition(t *testing.T) {
+	win := func(usedKnown bool, total, limit int64) ledger.VMView {
+		return ledger.VMView{Name: "vm", Managed: true, GuestOS: ledger.GuestWindows, UsedKnown: usedKnown, GuestTotal: total, CommitLimit: limit}
+	}
+	cases := []struct {
+		name   string
+		vm     ledger.VMView
+		prev   []metav1.Condition
+		status metav1.ConditionStatus // "" means no condition
+		reason string
+	}{
+		{"page file", win(true, 4<<30, 8<<30), nil, metav1.ConditionTrue, v1alpha1.ReasonPageFileEnabled},
+		{"no page file", win(true, 4<<30, 4<<30), nil, metav1.ConditionFalse, v1alpha1.ReasonPageFileDisabled},
+		{"no reading yet", win(false, 0, 0), nil, "", ""},
+		{"linux", ledger.VMView{Name: "vm", Managed: true, GuestOS: ledger.GuestLinux, UsedKnown: true, GuestTotal: 4 << 30}, nil, "", ""},
+		{
+			"stale reading keeps the last value", win(false, 0, 0),
+			[]metav1.Condition{{Type: v1alpha1.ConditionPageFileEnabled, Status: metav1.ConditionFalse, Reason: v1alpha1.ReasonPageFileDisabled}},
+			metav1.ConditionFalse, v1alpha1.ReasonPageFileDisabled,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			st := vmStatus(tc.vm, tc.prev, 1)
+			c := meta.FindStatusCondition(st.Conditions, v1alpha1.ConditionPageFileEnabled)
+			switch {
+			case tc.status == "" && c != nil:
+				t.Errorf("unexpected condition %+v", c)
+			case tc.status != "" && (c == nil || c.Status != tc.status || c.Reason != tc.reason):
+				t.Errorf("PageFileEnabled = %+v, want %s %s", c, tc.status, tc.reason)
+			}
+		})
+	}
+}
+
+// TestDevApplyUnchanged: re-applying an unchanged scenario keeps the policy
+// the coordinator proposed; a changed one replaces the simulation's state.
+func TestDevApplyUnchanged(t *testing.T) {
+	sc := &fake.Scenario{Host: fake.HostSpec{Name: "host", Total: 64 * fake.GiB}}
+	d := newDevAgents()
+	t.Cleanup(d.stop)
+	if err := d.apply(sc); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.sim.Update(func(s *fake.Scenario) { s.PendingPolicy = &fake.PolicySpec{} }); err != nil {
+		t.Fatal(err)
+	}
+	same := &fake.Scenario{Host: fake.HostSpec{Name: "host", Total: 64 * fake.GiB}}
+	if err := d.apply(same); err != nil {
+		t.Fatal(err)
+	}
+	if d.sim.Scenario().PendingPolicy == nil {
+		t.Error("re-applying the same scenario dropped the pending policy")
+	}
+	changed := &fake.Scenario{Host: fake.HostSpec{Name: "host", Total: 80 * fake.GiB}}
+	if err := d.apply(changed); err != nil {
+		t.Fatal(err)
+	}
+	if d.sim.Scenario().PendingPolicy != nil {
+		t.Error("a changed scenario kept the previous pending policy")
 	}
 }

@@ -134,6 +134,10 @@ type HostSpec struct {
 	// and coordinator versions): the reported digests never match and every
 	// proposal is refused with INVALID_ARGUMENT.
 	PolicyDigestSkew bool `json:"policyDigestSkew,omitempty"`
+	// HoldPendingPolicy keeps a proposed policy pending: the coordinator's
+	// dev fake agents (devFakeAgents) otherwise activate it as an operator
+	// would. The simulation itself never activates a policy on its own.
+	HoldPendingPolicy bool `json:"holdPendingPolicy,omitempty"`
 
 	AgentBehaviour `json:",inline"`
 }

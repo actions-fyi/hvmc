@@ -349,13 +349,18 @@ type VMView struct {
 	UsedKnown  bool
 	Used       int64
 	Available  int64
-	Base       int64
-	Margin     int64
-	Leased     int64
-	EffBase    int64
-	Floor      int64
-	Headroom   int64
-	Committed  int64
+	// GuestTotal and CommitLimit come from the same fresh guest reading as
+	// Used (zero without one); CommitLimit is reported by Windows guests
+	// only (DESIGN §4.4) and equals GuestTotal without a page file.
+	GuestTotal  int64
+	CommitLimit int64
+	Base        int64
+	Margin      int64
+	Leased      int64
+	EffBase     int64
+	Floor       int64
+	Headroom    int64
+	Committed   int64
 }
 
 // LeaseView is one non-terminal request.

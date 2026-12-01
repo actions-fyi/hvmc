@@ -39,6 +39,10 @@ type devAgents struct {
 	mu      sync.Mutex
 	sim     *fake.Sim
 	servers map[string]*fake.Server
+	// applied is the scenario last applied, marshaled; applying the same
+	// one again is a no-op, so a policy the coordinator proposed (pending)
+	// or activated survives reconciles that do not change the scenario.
+	applied []byte
 }
 
 func newDevAgents() *devAgents { return &devAgents{servers: map[string]*fake.Server{}} }
@@ -58,8 +62,15 @@ func (d *devAgents) resolver() agentclient.Resolver {
 // apply makes the simulation match sc: it creates or updates the Sim and
 // serves every agent sc declares, stopping the others.
 func (d *devAgents) apply(sc *fake.Scenario) error {
+	data, err := sc.Marshal()
+	if err != nil {
+		return fmt.Errorf("dev fake agents: %w", err)
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.sim != nil && string(data) == string(d.applied) {
+		return nil
+	}
 	if d.sim == nil {
 		sim, err := fake.New(sc)
 		if err != nil {
@@ -69,6 +80,7 @@ func (d *devAgents) apply(sc *fake.Scenario) error {
 	} else if err := d.sim.Apply(sc); err != nil {
 		return fmt.Errorf("dev fake agents: %w", err)
 	}
+	d.applied = data
 	want := map[string]bool{sc.Host.Name: true}
 	for _, g := range sc.Guests {
 		want[g.Name] = true
@@ -107,12 +119,15 @@ func (d *devAgents) serveLocked(name string, host bool) error {
 
 // activatePendingPolicy stands in for the operator running `hvmc agent
 // policy sync` on the host: a policy the coordinator proposed becomes
-// active.
+// active, unless the scenario's host holds it pending.
 func (d *devAgents) activatePendingPolicy() {
 	d.mu.Lock()
 	sim := d.sim
 	d.mu.Unlock()
-	if sim != nil && sim.Scenario().PendingPolicy != nil {
+	if sim == nil {
+		return
+	}
+	if sc := sim.Scenario(); sc.PendingPolicy != nil && !sc.Host.HoldPendingPolicy {
 		_ = sim.ActivatePendingPolicy()
 	}
 }
@@ -146,7 +161,8 @@ func devScenario(ctx context.Context, r client.Reader, namespace string, hc *v1a
 }
 
 // derivedScenario simulates the host and VMs hc declares: every VM running
-// at its base plus margin, half of its base in use.
+// at its base plus margin, half of its base in use, Windows guests with a
+// page file as large as their memory.
 func derivedScenario(hc *v1alpha1.HostConfig) *fake.Scenario {
 	host := "host"
 	if len(hc.Spec.Agents) > 0 {
@@ -174,9 +190,11 @@ func derivedScenario(hc *v1alpha1.HostConfig) *fake.Scenario {
 		if vm.GuestOS == v1alpha1.GuestOSWindows {
 			os = fake.OSWindows
 		}
-		sc.Guests = append(sc.Guests, fake.GuestSpec{
-			Name: vm.Name, VM: vm.Name, OS: os, Total: startup, Used: fake.Bytes(vm.Base.Value() / 2),
-		})
+		g := fake.GuestSpec{Name: vm.Name, VM: vm.Name, OS: os, Total: startup, Used: fake.Bytes(vm.Base.Value() / 2)}
+		if os == fake.OSWindows {
+			g.PageFile = startup
+		}
+		sc.Guests = append(sc.Guests, g)
 	}
 	sc.Host.Total = max(devHostTotal, sum+sc.Host.Overhead+8*fake.GiB)
 	return sc

@@ -92,6 +92,8 @@ type vmQ struct {
 	used          int64
 	available     int64
 	usedKnown     bool
+	guestTotal    int64
+	commitLimit   int64
 	margin        int64
 	leased        int64
 	effBase       int64
@@ -108,6 +110,7 @@ func (q *vmQ) view(name VMName) VMView {
 		Name: name, Managed: q.managed, Mode: q.cfg.Mode, GuestOS: q.cfg.GuestOS, State: q.state,
 		Assigned: q.assigned, Startup: q.startup, ObservedAt: q.observedAt,
 		UsedKnown: q.usedKnown, Used: q.used, Available: q.available,
+		GuestTotal: q.guestTotal, CommitLimit: q.commitLimit,
 		Base: q.cfg.Base, Margin: q.margin, Leased: q.leased, EffBase: q.effBase,
 		Floor: q.floor, Headroom: q.headroom, Committed: q.committed,
 	}
@@ -231,6 +234,7 @@ func (l *Ledger) vmQuantities(name VMName, now time.Time, a *vmAgg) *vmQ {
 		q.usedKnown = true
 		q.used = max(g.Total-g.Available, 0)
 		q.available = g.Available
+		q.guestTotal, q.commitLimit = g.Total, g.CommitLimit
 	}
 	q.margin = l.cfg.margin(cfg)
 	q.effBase = effBaseOf(cfg.Base, q.used, q.usedKnown, q.leased)

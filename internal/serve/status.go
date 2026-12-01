@@ -32,7 +32,13 @@ const (
 	ReasonCertUnknown     = "CertificateUnknown"
 	ReasonPolicyInSync    = "PolicyInSync"
 	ReasonPolicyOutOfSync = "PolicyOutOfSync"
-	ReasonPolicyUnknown   = "PolicyUnknown"
+	// ReasonPolicyPending: the policy derived from HostConfig is proposed
+	// and awaits activation on the host (hvmc agent policy sync).
+	ReasonPolicyPending = "PolicyPending"
+	// ReasonPolicyProposalFailed: the latest proposal of the derived policy
+	// failed; the message carries the gRPC code and error.
+	ReasonPolicyProposalFailed = "PolicyProposalFailed"
+	ReasonPolicyUnknown        = "PolicyUnknown"
 )
 
 // statusSource is what the status is computed from.
@@ -155,9 +161,13 @@ func buildStatus(hc *v1alpha1.HostConfig, snap ledger.Snapshot, agents []agentcl
 	for _, a := range agents {
 		st.Agents = append(st.Agents, agentStatus(a, prev[a.Name].Conditions, gen))
 	}
+	prevVMs := map[string][]metav1.Condition{}
+	for _, v := range hc.Status.VMs {
+		prevVMs[v.Name] = v.Conditions
+	}
 	for _, v := range snap.VMs {
 		if v.Managed {
-			st.VMs = append(st.VMs, vmStatus(v))
+			st.VMs = append(st.VMs, vmStatus(v, prevVMs[string(v.Name)], gen))
 		}
 	}
 	return st
@@ -187,6 +197,12 @@ func agentStatus(a agentclient.AgentStatus, prev []metav1.Condition, gen int64) 
 			setConditionStatus(&out.Conditions, v1alpha1.ConditionPolicyInSync, metav1.ConditionUnknown, ReasonPolicyUnknown, "no policy reported yet", gen)
 		case p.InSync:
 			setCondition(&out.Conditions, v1alpha1.ConditionPolicyInSync, true, ReasonPolicyInSync, "active policy "+p.Active, gen)
+		case p.Pending != "" && p.Pending == p.Desired:
+			setCondition(&out.Conditions, v1alpha1.ConditionPolicyInSync, false, ReasonPolicyPending,
+				fmt.Sprintf("proposed policy %s awaits activation on the host; active policy %s", p.Pending, p.Active), gen)
+		case p.Err != nil:
+			setCondition(&out.Conditions, v1alpha1.ConditionPolicyInSync, false, ReasonPolicyProposalFailed,
+				fmt.Sprintf("proposing policy %s failed: %v", p.Desired, p.Err), gen)
 		default:
 			setCondition(&out.Conditions, v1alpha1.ConditionPolicyInSync, false, ReasonPolicyOutOfSync,
 				fmt.Sprintf("active policy %s, derived from HostConfig %s", p.Active, p.Desired), gen)
@@ -212,22 +228,33 @@ func agentState(s ledger.AgentState) v1alpha1.AgentState {
 
 // vmStatus is the status of a managed VM. Leased is reported even while no
 // lease exists (zero until the lease store, M3); used and available only
-// with a fresh guest reading.
-func vmStatus(v ledger.VMView) v1alpha1.VMStatus {
+// with a fresh guest reading, as the PageFileEnabled condition of a Windows
+// VM, which keeps its last value while no fresh reading exists.
+func vmStatus(v ledger.VMView, prev []metav1.Condition, gen int64) v1alpha1.VMStatus {
 	out := v1alpha1.VMStatus{
-		Name:     string(v.Name),
-		Assigned: bytes(v.Assigned),
-		Startup:  bytes(v.Startup),
-		Floor:    bytes(v.Floor),
-		Headroom: bytes(v.Headroom),
-		Leased:   bytes(v.Leased),
-		State:    v1alpha1.VMStateUnknown,
+		Name:       string(v.Name),
+		Assigned:   bytes(v.Assigned),
+		Startup:    bytes(v.Startup),
+		Floor:      bytes(v.Floor),
+		Headroom:   bytes(v.Headroom),
+		Leased:     bytes(v.Leased),
+		State:      v1alpha1.VMStateUnknown,
+		Conditions: slices.Clone(prev),
 	}
 	if v.State == ledger.VMReady {
 		out.State = v1alpha1.VMStateReady
 	}
 	if v.UsedKnown {
 		out.Used, out.Available = bytes(v.Used), bytes(v.Available)
+	}
+	if v.GuestOS == ledger.GuestWindows && v.UsedKnown && v.CommitLimit > 0 {
+		if v.CommitLimit > v.GuestTotal {
+			setCondition(&out.Conditions, v1alpha1.ConditionPageFileEnabled, true, v1alpha1.ReasonPageFileEnabled,
+				fmt.Sprintf("commit limit %s exceeds physical memory %s", bytes(v.CommitLimit), bytes(v.GuestTotal)), gen)
+		} else {
+			setCondition(&out.Conditions, v1alpha1.ConditionPageFileEnabled, false, v1alpha1.ReasonPageFileDisabled,
+				fmt.Sprintf("commit limit %s equals physical memory: no page file", bytes(v.CommitLimit)), gen)
+		}
 	}
 	return out
 }
