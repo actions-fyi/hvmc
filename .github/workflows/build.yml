@@ -1,0 +1,39 @@
+name: Build
+# Builds the coordinator binary, both agent archives' binaries and the image
+# (ko, never pushed). Tests, lint and generated code are the Test workflow's
+# (task ci; the org ruleset's Test Go on pull requests).
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-24.04-firewall
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+      - name: Set up Task
+        # The version the organization's Test Go workflow runs (TASK_VERSION),
+        # with the checksum of its task_linux_amd64.tar.gz release asset.
+        uses: go-task/setup-task@v2.2.0
+        with:
+          version: 3.54.0
+          checksum: 680859dbb4d881a9c72d4d9a8f510825450849af8567deacd7302c01124416fb
+      - name: Build
+        run: task build build-agent-linux build-agent-windows
+      - name: Build image (no push)
+        run: task ko-build

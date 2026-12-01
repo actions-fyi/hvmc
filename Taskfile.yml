@@ -8,9 +8,10 @@
 # The organization's required "Test Go" workflow runs task `ci` from this file
 # (it reads the file with yq, so ci must stay defined here, not included). In
 # that mode the workflow does not lint, and it fails when a tracked file
-# changed, which catches generated code that was not committed. Windows tests,
-# the systemd service test, kind and buf breaking stay in
-# .github/workflows/ci.yaml.
+# changed, which catches generated code that was not committed. The builds,
+# Windows tests, chart-testing and buf breaking run in the Build, Windows,
+# Chart and Proto workflows (.github/workflows/build.yml, windows.yml,
+# chart.yml, proto.yml).
 version: "3"
 
 set: [errexit, pipefail]
