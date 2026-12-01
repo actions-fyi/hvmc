@@ -50,6 +50,7 @@ var cases = []struct {
 	{name: "hostconfig-existing", values: "testdata/hostconfig-existing.values.yaml"},
 	// ServiceMonitor on, NetworkPolicies off, scheduling and image overrides.
 	{name: "options", values: "testdata/options.values.yaml"},
+	{name: "dev-fake-agents", values: "testdata/dev-fake-agents.values.yaml"},
 }
 
 func TestGolden(t *testing.T) {

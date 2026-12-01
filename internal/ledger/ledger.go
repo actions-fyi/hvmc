@@ -318,6 +318,9 @@ type Snapshot struct {
 	Reserve        int64
 	// HostFree is the host agent's last reported free memory.
 	HostFree int64
+	// HostObservedAt is when the host agent reported HostFree; zero before
+	// the first report.
+	HostObservedAt time.Time
 	// Committed is Σ committed(vm) over all VMs.
 	Committed int64
 	// InFlight is memory being added by in-flight grows, plus growth the last
@@ -375,7 +378,7 @@ func (l *Ledger) Snapshot() Snapshot {
 	c := l.compute()
 	s := Snapshot{
 		At: c.now, Frozen: c.frozen, HostAgentState: l.agentState(l.cfg.HostAgent),
-		Capacity: c.capacity, Reserve: l.cfg.Reserve, HostFree: l.host.free,
+		Capacity: c.capacity, Reserve: l.cfg.Reserve, HostFree: l.host.free, HostObservedAt: l.host.observedAt,
 		Committed: c.committed, InFlight: c.inflight + c.debt, Pool: c.pool,
 		Agents: make(map[AgentName]AgentState, len(l.agents)),
 	}

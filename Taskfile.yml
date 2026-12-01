@@ -39,6 +39,14 @@ vars:
   SETUP_ENVTEST: '{{.TOOL}} setup-envtest use {{.ENVTEST_K8S_VERSION}} --bin-dir "{{toSlash .ROOT_DIR}}/.envtest" -p path'
   LEDGER_COVERAGE_MIN: "95"
   CT_DIR: bin/ct
+  # ct install on kind (task kind-up ct-install).
+  KIND_CLUSTER: ct
+  CT_NAMESPACE: ct-release
+  # ct needs kubectl. A version bump must update KUBECTL_SHA256 too (from the
+  # release's kubectl.sha256); the download fails closed until it does.
+  # renovate: datasource=github-releases depName=kubernetes/kubernetes
+  KUBECTL_VERSION: v1.36.1
+  KUBECTL_SHA256: 629d3f410e09bf49b64ae7079f7f0bda1191efed311f7d37fdbab0ad5b0ec2b7
 
 tasks:
   default:
@@ -229,6 +237,65 @@ tasks:
         {{.TOOL}} ct lint --config hack/chart-testing/ct.yaml
         --lint-conf "{{.CT_ETC}}/etc/lintconf.yaml" --chart-yaml-schema "{{.CT_ETC}}/etc/chart_schema.yaml"
         --helm-lint-extra-args "--strict --kube-version {{.HELM_KUBE_VERSION}}"
+
+  # ct install on a kind cluster (DESIGN §11, §12): the image is built with ko
+  # straight into kind and never pushed; the coordinator runs with
+  # devFakeAgents. kind and its node image are pinned by tools/go.mod (kind's
+  # default image, by digest).
+  kubectl:
+    internal: true
+    platforms: [linux/amd64]
+    status:
+      - echo "{{.KUBECTL_SHA256}}  {{.CT_DIR}}/bin/kubectl" | sha256sum -c --status -
+    cmds:
+      - mkdir -p {{.CT_DIR}}/bin
+      - curl -fsSL -o {{.CT_DIR}}/bin/kubectl.tmp https://dl.k8s.io/release/{{.KUBECTL_VERSION}}/bin/linux/amd64/kubectl
+      - echo "{{.KUBECTL_SHA256}}  {{.CT_DIR}}/bin/kubectl.tmp" | sha256sum -c -
+      - chmod +x {{.CT_DIR}}/bin/kubectl.tmp
+      - mv {{.CT_DIR}}/bin/kubectl.tmp {{.CT_DIR}}/bin/kubectl
+
+  kind-up:
+    desc: Create the kind cluster for ct-install (needs Docker).
+    cmds:
+      - '{{.TOOL}} kind create cluster --name {{.KIND_CLUSTER}} --wait 180s'
+
+  kind-down:
+    desc: Delete the kind cluster.
+    cmds:
+      - '{{.TOOL}} kind delete cluster --name {{.KIND_CLUSTER}}'
+
+  ct-install:
+    desc: Install, check, upgrade and uninstall the chart on the kind cluster (devFakeAgents; Linux amd64).
+    platforms: [linux/amd64]
+    deps: [ct-venv, kubectl]
+    env:
+      # The pinned helm, word-split by hack/chart-testing/install-bin/helm,
+      # which adds --atomic to install and upgrade only (ct passes its
+      # --helm-extra-args to helm test and uninstall too).
+      HVMC_HELM: go tool -modfile={{toSlash .ROOT_DIR}}/tools/go.mod helm
+    cmds:
+      - |
+        export PATH="$PWD/hack/chart-testing/install-bin:$PWD/{{.CT_DIR}}/bin:$PWD/{{.CT_DIR}}/venv/bin:$PATH"
+        img="$(KO_DOCKER_REPO=kind.local/hvmc KIND_CLUSTER_NAME={{.KIND_CLUSTER}} VERSION={{.VERSION}} {{.TOOL}} ko build --bare --platform=linux/amd64 ./cmd/hvmc)"
+        echo "image: $img"
+        ref="${img%@*}"; repo="${ref%:*}"; tag="${ref##*:}"
+        kubectl create namespace {{.CT_NAMESPACE}} --dry-run=client -o yaml | kubectl apply -f -
+        {{.TOOL}} ct install --config hack/chart-testing/ct.yaml --namespace {{.CT_NAMESPACE}} --skip-clean-up \
+          --helm-extra-args "--timeout 300s" \
+          --helm-extra-set-args "--set=devFakeAgents=true --set=image.repository=$repo --set=image.tag=$tag --set=image.pullPolicy=Never"
+        go run ./test/kind/ctcheck installed -namespace {{.CT_NAMESPACE}}
+        before="$(go run ./test/kind/ctcheck leader -namespace {{.CT_NAMESPACE}})"
+        for r in $(helm list -n {{.CT_NAMESPACE}} -q); do
+          helm upgrade -n {{.CT_NAMESPACE}} "$r" {{.CHART}} --reuse-values --set=hostConfig.defaultMargin=1Gi --atomic --wait --timeout 300s
+        done
+        go run ./test/kind/ctcheck installed -namespace {{.CT_NAMESPACE}}
+        after="$(go run ./test/kind/ctcheck leader -namespace {{.CT_NAMESPACE}})"
+        echo "leader before upgrade: $before, after: $after"
+        test "$before" = "$after" || { echo "helm upgrade moved the leader or reset the Lease" >&2; exit 1; }
+        for r in $(helm list -n {{.CT_NAMESPACE}} -q); do
+          helm uninstall -n {{.CT_NAMESPACE}} --wait --timeout 300s "$r"
+        done
+        go run ./test/kind/ctcheck uninstalled -namespace {{.CT_NAMESPACE}}
 
   # Build
 

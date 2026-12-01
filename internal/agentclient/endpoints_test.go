@@ -376,3 +376,30 @@ func startEntries(t *testing.T, entries *agentclient.ServiceEntries) {
 		}
 	})
 }
+
+func TestServiceEntriesConfigureForgetsRemovedAgents(t *testing.T) {
+	e := newEntriesEnv(t)
+	hc := entriesHostConfig()
+	e.entries.Configure(hc)
+	must(t, e.entries.Reconcile(e.ctx, hc))
+
+	// vm-b is removed, its DNS name stops resolving, and it is declared
+	// again: it must not come back with the addresses it had before.
+	removed := hc.DeepCopy()
+	removed.Spec.VMs = nil
+	for _, v := range hc.Spec.VMs {
+		if v.Name != "vm-b" {
+			removed.Spec.VMs = append(removed.Spec.VMs, v)
+		}
+	}
+	e.entries.Configure(removed)
+	must(t, e.entries.Reconcile(e.ctx, removed))
+	e.dns.set("vm-b.example.com") // no addresses
+	e.entries.Configure(hc)
+	if err := e.entries.Reconcile(e.ctx, hc); err == nil {
+		t.Error("Reconcile() with an unresolvable agent = nil")
+	}
+	if got := e.addrs("hvmc-guest-vm-b"); len(got) != 0 {
+		t.Errorf("vm-b addresses after it was removed and declared again = %v, want none", got)
+	}
+}

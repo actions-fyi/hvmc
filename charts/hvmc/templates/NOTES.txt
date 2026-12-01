@@ -5,6 +5,12 @@
 {{- $ing := .Values.facade.ingress -}}
 {{- $lb := eq .Values.facade.service.type "LoadBalancer" -}}
 hvmc {{ $version }} is installed in namespace {{ $ns }}.
+{{- if .Values.devFakeAgents }}
+
+WARNING: devFakeAgents=true (DEV/CI ONLY). The coordinator runs simulated
+in-process agents: no Hyper-V host is managed and no agent is authenticated.
+Never use this setting in production.
+{{- end }}
 
 The coordinator runs as Deployment hvmc-coordinator ({{ .Values.replicas }} replicas); the
 leader carries the label hvmc.fax.fyi/leader=true.

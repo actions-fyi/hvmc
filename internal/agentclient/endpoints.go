@@ -89,6 +89,10 @@ type ServiceEntries struct {
 	// addresses and Node InternalIPs stay current; 0 means
 	// DefaultCheckInterval.
 	Interval time.Duration
+	// DebugErrors logs Start's publishing errors at debug level instead
+	// of as errors: with dev fake agents, missing Nodes and unresolvable
+	// names are expected.
+	DebugErrors bool
 
 	mu         sync.Mutex
 	hc         *v1alpha1.HostConfig
@@ -99,9 +103,23 @@ type ServiceEntries struct {
 
 // Configure sets the HostConfig to publish; nil removes every object (the
 // HostConfig was deleted). Start applies it.
+//
+// It forgets the last resolved addresses of agents hc no longer declares,
+// so an agent declared again later starts without stale addresses.
 func (s *ServiceEntries) Configure(hc *v1alpha1.HostConfig) {
 	s.mu.Lock()
 	s.hc, s.configured = hc.DeepCopy(), true
+	declared := map[string]bool{}
+	if hc != nil {
+		for _, ep := range Endpoints(hc) {
+			declared[ep.Name] = true
+		}
+	}
+	for name := range s.lastGood {
+		if !declared[name] {
+			delete(s.lastGood, name)
+		}
+	}
 	kick := s.kickLocked()
 	s.mu.Unlock()
 	select {
@@ -155,7 +173,11 @@ func (s *ServiceEntries) Start(ctx context.Context) error {
 			continue
 		}
 		if err := s.Reconcile(ctx, hc); err != nil && ctx.Err() == nil {
-			log.FromContext(ctx).Error(err, "publishing agent service entries failed")
+			if s.DebugErrors {
+				log.FromContext(ctx).V(1).Info("publishing agent service entries failed", "error", err.Error())
+			} else {
+				log.FromContext(ctx).Error(err, "publishing agent service entries failed")
+			}
 		}
 	}
 }
