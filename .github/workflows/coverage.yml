@@ -7,17 +7,17 @@ name: Report Coverage
 # It needs no opt-in: it runs only after a test run, and reports only the coverage artifacts that
 # run uploaded. A repository without tests uploads none, so there it reports nothing, and without
 # a test workflow it doesn't start at all. A workflow_run trigger matches workflows by name, not by
-# file. Test is the TypeScript template's workflow, on pushes to the default branch. Test
-# TypeScript is the org ruleset workflow, on pull requests; it runs in every repository the ruleset
-# targets, and where it finds no package it uploads no coverage. The check of another language
-# joins the list under its own name.
+# file. Test is the name of the TypeScript and Go templates' workflows, on pushes to the default
+# branch. Test TypeScript and Test Go are the org ruleset workflows, on pull requests; they run in
+# every repository the ruleset targets, and where they find no package or module they upload no
+# coverage. The check of another language joins the list under its own name.
 #
 # The file must keep the name coverage.yml: zizmor's dangerous-triggers audit of _zizmor.yml
 # exempts this workflow_run listener by file name. A listener runs from the default branch only,
 # so a pull request that adds or changes it isn't tested by it: the change runs once it's merged.
 on:
   workflow_run:
-    workflows: ["Test", "Test TypeScript"]
+    workflows: ["Test", "Test TypeScript", "Test Go"]
     types: [completed]
 
 permissions: {}
