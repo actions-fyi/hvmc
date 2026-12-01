@@ -45,7 +45,7 @@ vars:
   # ct needs kubectl. A version bump must update KUBECTL_SHA256 too (from the
   # release's kubectl.sha256); the download fails closed until it does.
   # renovate: datasource=github-releases depName=kubernetes/kubernetes
-  KUBECTL_VERSION: v1.36.1
+  KUBECTL_VERSION: v1.37.3
   KUBECTL_SHA256: 629d3f410e09bf49b64ae7079f7f0bda1191efed311f7d37fdbab0ad5b0ec2b7
 
 tasks:
