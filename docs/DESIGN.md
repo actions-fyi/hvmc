@@ -68,7 +68,7 @@ internal/dashboard/       web dashboard (§15): handlers, templates, SSE, rollin
 config/samples/           example CRs
 docs/                     DESIGN.md (this file), install (chart, Hyper-V host, guest agents, facade clients), operations runbook
 hack/                     e2e scripts
-.github/workflows/        ci.yaml, release.yaml
+.github/workflows/        go.yml (Test), build.yml, windows.yml, chart.yml, proto.yml, release.yaml
 ```
 
 ### 2.1 Dependencies
@@ -567,10 +567,12 @@ Values (defaults in brackets): `image.repository/tag`, `replicas` [2], `crds.kee
 
 ## 12. CI/CD (`.github/workflows`)
 
-- `ci.yaml` on PR/push:
-  - Linux: `golangci-lint`, `buf lint` + `buf breaking` against the default branch, `go test ./... -race` (ledger ≥ 95 % coverage gate), envtest for controllers (`setup-envtest`), `helm lint` + golden tests + `ct lint` + `ct install` on kind (§11), `ko build --push=false` (linux/amd64), `GOOS=windows go build` of the agent.
-  - Windows (`windows-2025` runner): `go test ./internal/agent/...` including the pwsh-worker protocol tests against a mock Hyper-V module (PowerShell functions named `Get-VM`/`Set-VMMemory` with scripted behaviour: grow, refused shrink, VMMS down, hang), and SCM install/upgrade/uninstall round-trip.
-  - Linux agent service (`ubuntu-latest` runner, real systemd): install/upgrade/uninstall round-trip, `Type=notify` readiness, watchdog restart of a deliberately hung agent.
+- `go.yml` (Test) on push to main, and the organization's required Test Go workflow on PRs: `task ci`, i.e. generated code up to date (controller-gen, buf), `golangci-lint` (Linux and `GOOS=windows`), `buf lint`, `go test ./... -race` (ledger ≥ 95 % coverage gate), envtest for controllers (`setup-envtest`), `helm lint` + golden tests.
+- `build.yml` (Build) on PR/push: `task build build-agent-linux build-agent-windows` (incl. `GOOS=windows` agent), `ko build --push=false` (linux/amd64).
+- `windows.yml` (Windows) on PR/push, `windows-2025` runner: `go test ./...` including the pwsh-worker protocol tests against a mock Hyper-V module (PowerShell functions named `Get-VM`/`Set-VMMemory` with scripted behaviour: grow, refused shrink, VMMS down, hang), and SCM install/upgrade/uninstall round-trip.
+- `chart.yml` (Chart) on PR/push: `ct lint` and `ct install` on kind (§11).
+- `proto.yml` (Proto) on PR: `buf breaking` against the default branch.
+- Linux agent service (real systemd, as root): install/upgrade/uninstall round-trip, `Type=notify` readiness, watchdog restart of a deliberately hung agent.
 - `release.yaml` on tag `v*` (set up for the first release): `ko build --platform=linux/amd64` → Docker Hub, agent archives (`linux_amd64.tar.gz`, `windows_amd64.zip`) + checksums, cosign keyless signing of the image and the archives, GitHub Release with GitHub's auto-generated notes.
 - **DEFERRED**: Helm release workflow (`helm package --version ${TAG#v} --app-version ${TAG#v}`, `helm push` to `oci://ghcr.io/matfax/charts`, chart signing) and the changelog tool choice.
 - Dependabot for Go modules and Actions; Actions pinned by SHA.
