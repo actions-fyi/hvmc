@@ -15,5 +15,35 @@
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\s*\\S+:\\s*(?<currentValue>\\S+)"
       ]
     }
+  ],
+  "packageRules": [
+    {
+      "description": "Kubernetes and controller-runtime modules move together (they are built against one Kubernetes minor), as the Dependabot kubernetes group did",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchPackageNames": [
+        "k8s.io/**",
+        "sigs.k8s.io/**"
+      ],
+      "groupName": "kubernetes modules"
+    },
+    {
+      "description": "Build tools pinned in tools/go.mod: one PR for the whole module, as the Dependabot tools group did",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchFileNames": [
+        "tools/go.mod"
+      ],
+      "groupName": "tools"
+    },
+    {
+      "description": "yamllint and yamale for ct lint (hash-pinned hack/chart-testing/requirements.txt): one PR, as the Dependabot chart-testing group did",
+      "matchFileNames": [
+        "hack/chart-testing/**"
+      ],
+      "groupName": "chart-testing"
+    }
   ]
 }

@@ -131,7 +131,7 @@ Anything not listed here needs a reason in the PR that adds it. Prefer the stand
 | Controller tests | controller-runtime `envtest`, stdlib `testing` (no Ginkgo/Gomega) |
 | Chart | `helm lint`, golden files from `helm template`, `ct` + kind |
 
-**Build and release tooling:** [Task](https://taskfile.dev) (`Taskfile.yml`; its `ci` task is what the organization's required Test Go workflow runs), `ko`, `buf`, `golangci-lint`, `cosign`, controller-gen, `setup-envtest`, Dependabot. Tools other than Task are pinned in `tools/go.mod` and run through `go tool`.
+**Build and release tooling:** [Task](https://taskfile.dev) (`Taskfile.yml`; its `ci` task is what the organization's required Test Go workflow runs), `ko`, `buf`, `golangci-lint`, `cosign`, controller-gen, `setup-envtest`, Renovate. Tools other than Task are pinned in `tools/go.mod` and run through `go tool`.
 
 **Deliberately not used:** `golang.org/x/crypto/ssh`, `masterzen/winrm`, `microsoft/wmi`, GoReleaser, cert-manager, Ginkgo/Gomega, HTTP frameworks, `samber/do` (controller-runtime's Manager owns lifecycle), `samber/mo` (all APIs touched are `(T, error)`), `samber/oops` (errors map to gRPC status codes and condition reasons), `samber/hot`, `samber/ro`, `samber/slog-formatter`.
 
@@ -573,7 +573,7 @@ Values (defaults in brackets): `image.repository/tag`, `replicas` [2], `crds.kee
   - Linux agent service (`ubuntu-latest` runner, real systemd): install/upgrade/uninstall round-trip, `Type=notify` readiness, watchdog restart of a deliberately hung agent.
 - `release.yaml` on tag `v*` (set up for the first release): `ko build --platform=linux/amd64` → Docker Hub, agent archives (`linux_amd64.tar.gz`, `windows_amd64.zip`) + checksums, cosign keyless signing of the image and the archives, GitHub Release with GitHub's auto-generated notes.
 - **DEFERRED**: Helm release workflow (`helm package --version ${TAG#v} --app-version ${TAG#v}`, `helm push` to `oci://ghcr.io/matfax/charts`, chart signing) and the changelog tool choice.
-- Dependabot for Go modules and Actions; Actions pinned by SHA.
+- Renovate (`renovate.json`, extending the organization's preset `github>actions-fyi/.github`) for Go modules (Kubernetes modules and the `tools` module grouped), the chart-testing Python requirements, Actions and the Taskfile's annotated versions; Actions are pinned by `.github/workflows/actions.lock`. No Dependabot version updates.
 
 ## 13. Milestones (each ends green in CI and tagged)
 
