@@ -1,0 +1,28 @@
+name: autofix.ci
+# A workflow template of actions-fyi/.github: a repository with Go modules adds it from
+# Actions > New workflow, after installing the autofix.ci GitHub App (https://autofix.ci/setup). On
+# each pull request it runs go mod tidy, golangci-lint run --fix and golangci-lint fmt on each
+# module, or the Taskfile's fix task where the root's Taskfile defines one, and lets autofix.ci
+# commit what that changed. The job lives in _gofix.yml of actions-fyi/shared-workflows; see there.
+# A repository that adds it gets a copy, which doesn't follow later changes to the template.
+#
+# autofix.ci identifies the run by its workflow name, so this file must keep `name: autofix.ci`.
+# It can't be an org ruleset workflow like the other checks: the app needs a workflow in the
+# repository itself, so this caller covers every event it runs on.
+#
+# A repository has one autofix.ci workflow, so this template and the oxfmt one exclude each other:
+# a repository that also formats with oxfmt combines both in a workflow of its own.
+#
+# Pull requests only: on the default branch autofix.ci would commit directly, around review.
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  go:
+    name: Go
+    # What the fix job of _gofix.yml declares; a called job can't get more.
+    permissions:
+      contents: read # Check the repository out
+    uses: actions-fyi/shared-workflows/.github/workflows/_gofix.yml@v4.5.0
