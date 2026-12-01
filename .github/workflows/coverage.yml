@@ -26,7 +26,24 @@ jobs:
   coverage:
     name: Coverage
     # Not in a fork: the coverage providers are the org's, and a fork names none.
-    if: github.repository_owner == 'actions-fyi'
+    #
+    # Test isn't only the templates' name: a repository's own unit or integration tests are often
+    # called Test too, and start this listener without uploading any coverage. The run's
+    # referenced_workflows lists the reusable workflows it called, as owner/repo/path@sha, so a
+    # Test run that called neither _typescript.yml nor _go.yml of shared-workflows, which hold the
+    # uploads, is skipped here. Test TypeScript and Test Go are only ever the ruleset's checks, so
+    # they aren't filtered. This only cuts noise: _coverage.yml still checks every artifact it is
+    # handed. The check of another language adds its shared workflow here as well.
+    #
+    # A test run that didn't pass is skipped too: _coverage.yml reports only one that did.
+    if: >-
+      github.repository_owner == 'actions-fyi'
+      && github.event.workflow_run.conclusion == 'success'
+      && (
+        github.event.workflow_run.name != 'Test'
+        || contains(join(github.event.workflow_run.referenced_workflows.*.path, ' '), 'actions-fyi/shared-workflows/.github/workflows/_typescript.yml@')
+        || contains(join(github.event.workflow_run.referenced_workflows.*.path, ' '), 'actions-fyi/shared-workflows/.github/workflows/_go.yml@')
+      )
     cache-mode: none
     # The union of what the jobs of _coverage.yml declare; a called job can't get more.
     permissions:
@@ -35,4 +52,4 @@ jobs:
       pull-requests: read # Find the pull request of the run
       code-quality: write # Upload the coverage reports to GitHub Code Quality
       id-token: write # Exchange the job's OIDC token with DeepSource
-    uses: actions-fyi/shared-workflows/.github/workflows/_coverage.yml@v4.5.1
+    uses: actions-fyi/shared-workflows/.github/workflows/_coverage.yml@v4.6.0
