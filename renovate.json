@@ -15,5 +15,31 @@
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\s*\\S+:\\s*(?<currentValue>\\S+)"
       ]
     }
-  ]
+  ],
+  "packageRules": [
+    {
+      "description": "Kubernetes as one update: the k8s.io and sigs.k8s.io modules (with controller-runtime, controller-tools, setup-envtest and kind in tools/go.mod) and kubectl in Taskfile.yml. envtest's assets, helm's --kube-version and kind's node image follow these modules. A kubectl update needs KUBECTL_SHA256 updated by hand (Taskfile.yml)",
+      "matchPackageNames": [
+        "k8s.io/**",
+        "sigs.k8s.io/**",
+        "kubernetes/kubernetes"
+      ],
+      "groupName": "kubernetes"
+    },
+    {
+      "description": "kubectl (Taskfile.yml KUBECTL_VERSION) is never merged automatically: its KUBECTL_SHA256 must be updated by hand in the same pull request (from the release's kubectl.sha256) before merging, or the kubectl download and ct install fail closed. A kubernetes group update that includes kubectl therefore waits for a human too",
+      "matchPackageNames": [
+        "kubernetes/kubernetes"
+      ],
+      "automerge": false
+    }
+  ],
+  "pip-compile": {
+    "managerFilePatterns": [
+      "/(^|/)hack/chart-testing/requirements\\.txt$/"
+    ]
+  },
+  "pip_requirements": {
+    "enabled": false
+  }
 }
