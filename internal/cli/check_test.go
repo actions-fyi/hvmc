@@ -153,6 +153,11 @@ func TestCheckGoldenHandWritten(t *testing.T) {
 			a.Conditions[0] = cond(v1alpha1.ConditionReady, metav1.ConditionFalse, "Unreachable",
 				`rpc error: code = Unavailable desc = connection error: desc = "transport: authentication handshake failed: tls: failed to verify certificate: x509: certificate is valid for other-host.example.com, not docker-host-1.example.com"`)
 		}, ExitFailure},
+		{"ledger-not-ready", func(hc *v1alpha1.HostConfig) {
+			// Ready False without LedgerFrozen: not what the coordinator
+			// writes, but check must not report a freeze.
+			hc.Status.Conditions[0] = cond(v1alpha1.ConditionReady, metav1.ConditionFalse, "Example", "set by hand")
+		}, ExitFailure},
 		{"linux-node-not-fixed", func(hc *v1alpha1.HostConfig) {
 			// Validation rejects this; check still reports it (DESIGN §10).
 			base := resource.MustParse("3Gi")

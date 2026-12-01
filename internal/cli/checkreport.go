@@ -164,9 +164,17 @@ func checkLedgerOf(r *checkReport, conds []metav1.Condition) checkLedger {
 	}
 	l.Ready = ready.Status == metav1.ConditionTrue
 	l.Frozen = frozen.Status == metav1.ConditionTrue
-	l.Reason, l.Message = frozen.Reason, frozen.Message
-	if l.Frozen || !l.Ready {
+	switch {
+	case l.Frozen:
+		l.Reason, l.Message = frozen.Reason, frozen.Message
 		l.Level = r.add(levelFailure, "ledger", "frozen (%s): grants, binds and resizes wait until the host agent is Ready", joinReason(frozen.Reason, frozen.Message))
+	case !l.Ready:
+		// The coordinator writes Ready = !LedgerFrozen, so this is status
+		// it did not write; report what Ready says instead of a freeze.
+		l.Reason, l.Message = ready.Reason, ready.Message
+		l.Level = r.add(levelFailure, "ledger", "not ready (%s) although LedgerFrozen is not True", joinReason(ready.Reason, ready.Message))
+	default:
+		l.Reason, l.Message = frozen.Reason, frozen.Message
 	}
 	return l
 }
