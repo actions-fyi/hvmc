@@ -1,0 +1,43 @@
+name: Validate
+# buf breaking: the proto/ of a pull request against main's. buf lint is part
+# of task ci (go.yml).
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: proto-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  proto:
+    name: Proto
+    runs-on: ubuntu-24.04-firewall
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+      - name: Set up Task
+        # The version the organization's Test Go workflow runs (TASK_VERSION),
+        # with the checksum of its task_linux_amd64.tar.gz release asset.
+        uses: go-task/setup-task@v2.2.0
+        with:
+          version: 3.54.0
+          checksum: 680859dbb4d881a9c72d4d9a8f510825450849af8567deacd7302c01124416fb
+      - name: buf breaking (against main)
+        run: |
+          git fetch --no-tags --depth=1 origin main
+          if ! git ls-tree -r --name-only FETCH_HEAD -- proto | grep -q '\.proto$'; then
+            echo "main has no proto files yet; skipping buf breaking"
+            exit 0
+          fi
+          against="$RUNNER_TEMP/buf-against"
+          mkdir -p "$against"
+          git archive FETCH_HEAD | tar -x -C "$against"
+          task proto-breaking BUF_AGAINST="$against"

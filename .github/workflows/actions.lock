@@ -5,8 +5,12 @@ version: 'v0.0.3'
 workflows:
     '.github/workflows/actions-lock-explain.yml': []
     '.github/workflows/actions-lock-push.yml': []
+    '.github/workflows/agents.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-go@v7.1.0'
+        - 'go-task/setup-task@v2.2.0'
     '.github/workflows/auto-label.yml': []
-    '.github/workflows/ci.yaml':
+    '.github/workflows/chart.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-go@v7.1.0'
         - 'go-task/setup-task@v2.2.0'
@@ -16,9 +20,20 @@ workflows:
     '.github/workflows/flowpact.yml': []
     '.github/workflows/go.yml': []
     '.github/workflows/gofix.yml': []
+    '.github/workflows/image.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-go@v7.1.0'
+        - 'go-task/setup-task@v2.2.0'
     '.github/workflows/label-sync.yml': []
     '.github/workflows/pr-metadata.yml': []
+    '.github/workflows/proto.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-go@v7.1.0'
+        - 'go-task/setup-task@v2.2.0'
     '.github/workflows/renovate.yml': []
+    '.github/workflows/windows.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-go@v7.1.0'
     '.github/workflows/workflow-sync.yml': []
     '.github/workflows/zizmor.yml': []
 dependencies:

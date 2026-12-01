@@ -8,9 +8,11 @@
 # The organization's required "Test Go" workflow runs task `ci` from this file
 # (it reads the file with yq, so ci must stay defined here, not included). In
 # that mode the workflow does not lint, and it fails when a tracked file
-# changed, which catches generated code that was not committed. Windows tests,
-# the systemd service test, kind and buf breaking stay in
-# .github/workflows/ci.yaml.
+# changed, which catches generated code that was not committed. Other checks
+# have workflows of their own in .github/workflows: Test / Windows
+# (windows.yml), Test / Chart (chart.yml: ct lint, ct install), Build / Agents
+# (agents.yml), Build / Image (image.yml) and Validate / Proto (proto.yml:
+# buf breaking).
 version: "3"
 
 set: [errexit, pipefail]
@@ -46,7 +48,7 @@ vars:
   # release's kubectl.sha256); the download fails closed until it does.
   # renovate: datasource=github-releases depName=kubernetes/kubernetes
   KUBECTL_VERSION: v1.37.3
-  KUBECTL_SHA256: 629d3f410e09bf49b64ae7079f7f0bda1191efed311f7d37fdbab0ad5b0ec2b7
+  KUBECTL_SHA256: 9a1b55af2795b25dd288dbef62387db9b5530087ab918d28c6ad067f2e3cb07c
 
 tasks:
   default:
@@ -331,7 +333,7 @@ tasks:
   # Entry points of automation
 
   ci:
-    desc: What the Test Go workflow runs (modules, generated code, lint, tests with coverage, ledger coverage, chart).
+    desc: What the Test Go workflow runs (modules, generated code, lint, tests with coverage, ledger coverage, chart, no untracked files).
     cmds:
       - go mod verify
       - go mod tidy -diff
@@ -344,6 +346,17 @@ tasks:
           COVERPROFILE: coverage.out
       - task: test-ledger-coverage
       - task: helm-lint
+      # The Test Go workflow fails on changed tracked files but ignores
+      # untracked ones, so a newly generated file that was not committed
+      # would pass; fail on any file outside .gitignore that git does not
+      # track.
+      - |
+        untracked="$(git ls-files --others --exclude-standard)"
+        if [ -n "$untracked" ]; then
+          echo "untracked files (commit them or add them to .gitignore):"
+          echo "$untracked"
+          exit 1
+        fi
 
   fix:
     desc: Apply automatic fixes (autofix.ci) - tidy modules, golangci-lint fixes and formatting, generated code.
