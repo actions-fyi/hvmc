@@ -18,32 +18,21 @@
   ],
   "packageRules": [
     {
-      "description": "Kubernetes and controller-runtime modules move together (they are built against one Kubernetes minor), as the Dependabot kubernetes group did",
-      "matchManagers": [
-        "gomod"
-      ],
+      "description": "Kubernetes as one update: the k8s.io and sigs.k8s.io modules (with controller-runtime, controller-tools, setup-envtest and kind in tools/go.mod) and kubectl in Taskfile.yml. envtest's assets, helm's --kube-version and kind's node image follow these modules. A kubectl update needs KUBECTL_SHA256 updated by hand (Taskfile.yml)",
       "matchPackageNames": [
         "k8s.io/**",
-        "sigs.k8s.io/**"
+        "sigs.k8s.io/**",
+        "kubernetes/kubernetes"
       ],
-      "groupName": "kubernetes modules"
-    },
-    {
-      "description": "Build tools pinned in tools/go.mod: one PR for the whole module, as the Dependabot tools group did",
-      "matchManagers": [
-        "gomod"
-      ],
-      "matchFileNames": [
-        "tools/go.mod"
-      ],
-      "groupName": "tools"
-    },
-    {
-      "description": "yamllint and yamale for ct lint (hash-pinned hack/chart-testing/requirements.txt): one PR, as the Dependabot chart-testing group did",
-      "matchFileNames": [
-        "hack/chart-testing/**"
-      ],
-      "groupName": "chart-testing"
+      "groupName": "kubernetes"
     }
-  ]
+  ],
+  "pip-compile": {
+    "managerFilePatterns": [
+      "/(^|/)hack/chart-testing/requirements\\.txt$/"
+    ]
+  },
+  "pip_requirements": {
+    "enabled": false
+  }
 }

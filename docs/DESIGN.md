@@ -573,7 +573,7 @@ Values (defaults in brackets): `image.repository/tag`, `replicas` [2], `crds.kee
   - Linux agent service (`ubuntu-latest` runner, real systemd): install/upgrade/uninstall round-trip, `Type=notify` readiness, watchdog restart of a deliberately hung agent.
 - `release.yaml` on tag `v*` (set up for the first release): `ko build --platform=linux/amd64` → Docker Hub, agent archives (`linux_amd64.tar.gz`, `windows_amd64.zip`) + checksums, cosign keyless signing of the image and the archives, GitHub Release with GitHub's auto-generated notes.
 - **DEFERRED**: Helm release workflow (`helm package --version ${TAG#v} --app-version ${TAG#v}`, `helm push` to `oci://ghcr.io/matfax/charts`, chart signing) and the changelog tool choice.
-- Renovate (`renovate.json`, extending the organization's preset `github>actions-fyi/.github`) for Go modules (Kubernetes modules and the `tools` module grouped), the chart-testing Python requirements, Actions and the Taskfile's annotated versions; Actions are pinned by `.github/workflows/actions.lock`. No Dependabot version updates.
+- Renovate (`renovate.json`, extending the organization's preset `github>actions-fyi/.github`) for Go modules, the chart-testing Python requirements (`pip-compile` manager: `requirements.in` → hash-pinned `requirements.txt`), Actions and the Taskfile's annotated versions; the Kubernetes modules and kubectl update together in one `kubernetes` group; Actions are pinned by `.github/workflows/actions.lock`. No Dependabot version updates.
 
 ## 13. Milestones (each ends green in CI and tagged)
 
