@@ -332,7 +332,7 @@ tasks:
   # Entry points of automation
 
   ci:
-    desc: What the Test Go workflow runs (modules, generated code, lint, tests with coverage, ledger coverage, chart).
+    desc: What the Test Go workflow runs (modules, generated code, lint, tests with coverage, ledger coverage, chart, no untracked files).
     cmds:
       - go mod verify
       - go mod tidy -diff
@@ -345,6 +345,17 @@ tasks:
           COVERPROFILE: coverage.out
       - task: test-ledger-coverage
       - task: helm-lint
+      # The Test Go workflow fails on changed tracked files but ignores
+      # untracked ones, so a newly generated file that was not committed
+      # would pass; fail on any file outside .gitignore that git does not
+      # track.
+      - |
+        untracked="$(git ls-files --others --exclude-standard)"
+        if [ -n "$untracked" ]; then
+          echo "untracked files (commit them or add them to .gitignore):"
+          echo "$untracked"
+          exit 1
+        fi
 
   fix:
     desc: Apply automatic fixes (autofix.ci) - tidy modules, golangci-lint fixes and formatting, generated code.
