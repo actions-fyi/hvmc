@@ -2,7 +2,9 @@ package serve
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -332,5 +334,25 @@ func TestDevApplyUnchanged(t *testing.T) {
 	}
 	if d.sim.Scenario().PendingPolicy != nil {
 		t.Error("a changed scenario kept the previous pending policy")
+	}
+}
+
+// TestDevApplyRetriesFailedServe: a scenario whose agents failed to start
+// is not taken as applied, so the controller's retry serves them.
+func TestDevApplyRetriesFailedServe(t *testing.T) {
+	sc := &fake.Scenario{Host: fake.HostSpec{Name: "host", Total: 64 * fake.GiB}}
+	d := newDevAgents()
+	t.Cleanup(d.stop)
+	listen := d.listen
+	d.listen = func() (net.Listener, error) { return nil, errors.New("listen refused") }
+	if err := d.apply(sc); err == nil {
+		t.Fatal("apply succeeded although no agent could be served")
+	}
+	d.listen = listen
+	if err := d.apply(sc); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+	if _, ok := d.servers["host"]; !ok {
+		t.Error("the retry of an unchanged scenario did not serve the host agent")
 	}
 }

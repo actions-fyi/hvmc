@@ -39,13 +39,21 @@ type devAgents struct {
 	mu      sync.Mutex
 	sim     *fake.Sim
 	servers map[string]*fake.Server
+	// listen opens an agent's listener; net.Listen on loopback, replaced
+	// in tests.
+	listen func() (net.Listener, error)
 	// applied is the scenario last applied, marshaled; applying the same
 	// one again is a no-op, so a policy the coordinator proposed (pending)
 	// or activated survives reconciles that do not change the scenario.
 	applied []byte
 }
 
-func newDevAgents() *devAgents { return &devAgents{servers: map[string]*fake.Server{}} }
+func newDevAgents() *devAgents {
+	return &devAgents{
+		servers: map[string]*fake.Server{},
+		listen:  func() (net.Listener, error) { return net.Listen("tcp", "127.0.0.1:0") },
+	}
+}
 
 // resolver returns the loopback address the named agent is served on.
 func (d *devAgents) resolver() agentclient.Resolver {
@@ -80,7 +88,6 @@ func (d *devAgents) apply(sc *fake.Scenario) error {
 	} else if err := d.sim.Apply(sc); err != nil {
 		return fmt.Errorf("dev fake agents: %w", err)
 	}
-	d.applied = data
 	want := map[string]bool{sc.Host.Name: true}
 	for _, g := range sc.Guests {
 		want[g.Name] = true
@@ -97,12 +104,19 @@ func (d *devAgents) apply(sc *fake.Scenario) error {
 			errs = append(errs, d.serveLocked(name, name == sc.Host.Name))
 		}
 	}
-	return errors.Join(errs...)
+	if err := errors.Join(errs...); err != nil {
+		// Not recorded as applied, so the controller's retry serves the
+		// agents that failed instead of taking it as unchanged.
+		d.applied = nil
+		return err
+	}
+	d.applied = data
+	return nil
 }
 
 // serveLocked serves one agent on a fresh loopback port.
 func (d *devAgents) serveLocked(name string, host bool) error {
-	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	lis, err := d.listen()
 	if err != nil {
 		return err
 	}
