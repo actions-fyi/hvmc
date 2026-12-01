@@ -3,7 +3,8 @@
 //
 //	ctcheck installed   -namespace NS   every coordinator replica Ready, one
 //	                                    leader pod, HostConfig Ready with its
-//	                                    agents Ready
+//	                                    agents Ready and the host agent's
+//	                                    policy in sync
 //	ctcheck leader      -namespace NS   print the leader pod, the Lease
 //	                                    holder and its transitions, to
 //	                                    compare across a helm upgrade
@@ -104,7 +105,9 @@ func run(mode, ns string, timeout time.Duration) error {
 }
 
 // installed: all replicas Ready, exactly one pod labelled leader, HostConfig
-// Ready with every agent Ready.
+// Ready with every agent Ready, and PolicyInSync on every host agent: the
+// dev fake agents activate the policy the coordinator proposes, so this
+// covers propose → activate → in sync end to end.
 func installed(ctx context.Context, c client.Client, ns string) error {
 	var d appsv1.Deployment
 	if err := c.Get(ctx, client.ObjectKey{Namespace: ns, Name: deployment}, &d); err != nil {
@@ -128,6 +131,12 @@ func installed(ctx context.Context, c client.Client, ns string) error {
 	if err := c.Get(ctx, client.ObjectKey{Name: v1alpha1.HostConfigName}, &hc); err != nil {
 		return err
 	}
+	return hostConfigReady(&hc)
+}
+
+// hostConfigReady: HostConfig Ready, every declared agent Ready, and
+// PolicyInSync on every host agent.
+func hostConfigReady(hc *v1alpha1.HostConfig) error {
 	if !meta.IsStatusConditionTrue(hc.Status.Conditions, v1alpha1.ConditionReady) {
 		return fmt.Errorf("HostConfig %s is not Ready: %+v", hc.Name, hc.Status.Conditions)
 	}
@@ -135,9 +144,16 @@ func installed(ctx context.Context, c client.Client, ns string) error {
 	if len(hc.Status.Agents) != declared {
 		return fmt.Errorf("HostConfig status lists %d agents, want %d", len(hc.Status.Agents), declared)
 	}
+	host := map[string]bool{}
+	for _, a := range hc.Spec.Agents {
+		host[a.Name] = true
+	}
 	for _, a := range hc.Status.Agents {
 		if a.State != v1alpha1.AgentStateReady {
 			return fmt.Errorf("agent %s is %q, want Ready", a.Name, a.State)
+		}
+		if c := meta.FindStatusCondition(a.Conditions, v1alpha1.ConditionPolicyInSync); host[a.Name] && (c == nil || c.Status != metav1.ConditionTrue) {
+			return fmt.Errorf("host agent %s: PolicyInSync is %+v, want True", a.Name, c)
 		}
 	}
 	return nil
