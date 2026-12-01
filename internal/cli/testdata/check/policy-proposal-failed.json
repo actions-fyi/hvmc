@@ -1,0 +1,97 @@
+{
+  "at": "2026-03-04T05:06:07Z",
+  "result": "failure",
+  "hostConfig": {
+    "found": true,
+    "generation": 1,
+    "observedGeneration": 1
+  },
+  "ledger": {
+    "level": "ok",
+    "ready": true,
+    "frozen": false,
+    "reason": "HostAgentReady"
+  },
+  "agents": [
+    {
+      "name": "host",
+      "role": "host",
+      "level": "failure",
+      "state": "Ready",
+      "reason": "Serving",
+      "message": "serving with fresh data",
+      "version": "v0.0.0-fake",
+      "lastSeen": "2026-03-04T05:06:04Z",
+      "identity": "verified",
+      "certificate": "unknown",
+      "policy": "proposal-failed",
+      "policyMessage": "proposing policy sha256:3a192a672b70e4b89e4a81b18827e3c3502d3d618429ebdb791868de4a947926 failed: agent host: ProposePolicy: digest mismatch: request says \"sha256:3a192a672b70e4b89e4a81b18827e3c3502d3d618429ebdb791868de4a947926\", agent computes \"skewed-sha256:3a192a672b70e4b89e4a81b18827e3c3502d3d618429ebdb791868de4a947926\" (InvalidArgument)"
+    },
+    {
+      "name": "linux-node-1",
+      "role": "guest",
+      "level": "ok",
+      "state": "Ready",
+      "reason": "Serving",
+      "message": "serving with fresh data",
+      "version": "v0.0.0-fake",
+      "lastSeen": "2026-03-04T05:06:04Z",
+      "identity": "verified",
+      "certificate": "unknown"
+    },
+    {
+      "name": "windows-node-1",
+      "role": "guest",
+      "level": "ok",
+      "state": "Ready",
+      "reason": "Serving",
+      "message": "serving with fresh data",
+      "version": "v0.0.0-fake",
+      "lastSeen": "2026-03-04T05:06:04Z",
+      "identity": "verified",
+      "certificate": "unknown"
+    },
+    {
+      "name": "docker-host-1",
+      "role": "guest",
+      "level": "ok",
+      "state": "Ready",
+      "reason": "Serving",
+      "message": "serving with fresh data",
+      "version": "v0.0.0-fake",
+      "lastSeen": "2026-03-04T05:06:04Z",
+      "identity": "verified",
+      "certificate": "unknown"
+    }
+  ],
+  "vms": [
+    {
+      "name": "linux-node-1",
+      "node": "linux-node-1",
+      "guestOS": "linux",
+      "mode": "fixed",
+      "level": "ok"
+    },
+    {
+      "name": "windows-node-1",
+      "node": "windows-node-1",
+      "guestOS": "windows",
+      "mode": "static",
+      "level": "ok",
+      "pageFile": "enabled"
+    },
+    {
+      "name": "docker-host-1",
+      "guestOS": "windows",
+      "mode": "static",
+      "level": "ok"
+    }
+  ],
+  "findings": [
+    {
+      "level": "failure",
+      "subject": "agent host",
+      "message": "policy proposal failed (proposing policy sha256:3a192a672b70e4b89e4a81b18827e3c3502d3d618429ebdb791868de4a947926 failed: agent host: ProposePolicy: digest mismatch: request says \"sha256:3a192a672b70e4b89e4a81b18827e3c3502d3d618429ebdb791868de4a947926\", agent computes \"skewed-sha256:3a192a672b70e4b89e4a81b18827e3c3502d3d618429ebdb791868de4a947926\" (InvalidArgument))"
+    }
+  ]
+}

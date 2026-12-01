@@ -1,0 +1,20 @@
+HostConfig default: generation 1, status for generation 1
+
+Ledger
+  ready   yes
+  frozen  no
+  reason  HostAgentReady
+
+Agents
+  NAME           ROLE   STATE  LAST SEEN             VERSION  IDENTITY  CERTIFICATE  EXPIRES               POLICY
+  host           host   Ready  2026-03-04T05:06:04Z  v0.2.0   verified  valid        2026-03-29T05:06:07Z  in-sync
+  docker-host-1  guest  Ready  2026-03-04T05:06:04Z  v0.2.0   verified  valid        2026-03-29T05:06:07Z  -
+
+VMs
+  NAME           NODE  OS       MODE    PAGE FILE
+  docker-host-1  -     windows  static  -
+
+Findings
+  none
+
+Result: ok

@@ -36,7 +36,6 @@ func runCLIEnv(t *testing.T, e env, args ...string) (code int, stdout, stderr st
 func TestStubs(t *testing.T) {
 	for _, path := range []string{
 		"agent install", "agent uninstall", "agent status",
-		"check",
 		"test run", "test list", "test logs",
 	} {
 		t.Run(path, func(t *testing.T) {
@@ -244,9 +243,9 @@ guests:
 }
 
 func TestErrNotImplemented(t *testing.T) {
-	cmd := newCheckCommand()
+	cmd := stub("example", "an unbuilt command")
 	if err := cmd.RunE(cmd, nil); !errors.Is(err, ErrNotImplemented) {
-		t.Errorf("check: error = %v, want ErrNotImplemented", err)
+		t.Errorf("stub: error = %v, want ErrNotImplemented", err)
 	}
 }
 

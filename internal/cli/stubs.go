@@ -48,13 +48,6 @@ func addEnrollFlags(cmd *cobra.Command, urlFlag string) {
 	cmd.Flags().String("role", "", "agent role: host or guest")
 }
 
-func newCheckCommand() *cobra.Command {
-	c := stub("check", "Check connectivity, identity, health and policy of every agent")
-	c.Flags().Bool("probe-resize", false, "grow and shrink a probe VM through the production path")
-	c.Flags().String("vm", "", "probe VM (with --probe-resize)")
-	return c
-}
-
 func newTestCommand() *cobra.Command {
 	return group("test", "Run and inspect the built-in active tests",
 		stub("run", "Start a test run"),

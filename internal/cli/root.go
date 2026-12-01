@@ -50,6 +50,8 @@ type env struct {
 	rootCAs *x509.CertPool
 	// stdin answers prompts (hvmc agent policy sync); nil means os.Stdin.
 	stdin io.Reader
+	// reader connects `hvmc check` to the cluster; nil means kubeReader.
+	reader readerFactory
 }
 
 func defaultEnv() env { return env{now: time.Now} }
@@ -101,7 +103,7 @@ func newRootCommand(e env) *cobra.Command {
 		newServeCommand(),
 		newAgentCommand(e),
 		newPlanCommand(e),
-		newCheckCommand(),
+		newCheckCommand(e),
 		newTestCommand(),
 		newCACommand(kubeReader),
 		newTokenCommand(e, kubeClient),

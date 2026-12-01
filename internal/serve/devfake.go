@@ -39,9 +39,21 @@ type devAgents struct {
 	mu      sync.Mutex
 	sim     *fake.Sim
 	servers map[string]*fake.Server
+	// listen opens an agent's listener; net.Listen on loopback, replaced
+	// in tests.
+	listen func() (net.Listener, error)
+	// applied is the scenario last applied, marshaled; applying the same
+	// one again is a no-op, so a policy the coordinator proposed (pending)
+	// or activated survives reconciles that do not change the scenario.
+	applied []byte
 }
 
-func newDevAgents() *devAgents { return &devAgents{servers: map[string]*fake.Server{}} }
+func newDevAgents() *devAgents {
+	return &devAgents{
+		servers: map[string]*fake.Server{},
+		listen:  func() (net.Listener, error) { return net.Listen("tcp", "127.0.0.1:0") },
+	}
+}
 
 // resolver returns the loopback address the named agent is served on.
 func (d *devAgents) resolver() agentclient.Resolver {
@@ -58,8 +70,15 @@ func (d *devAgents) resolver() agentclient.Resolver {
 // apply makes the simulation match sc: it creates or updates the Sim and
 // serves every agent sc declares, stopping the others.
 func (d *devAgents) apply(sc *fake.Scenario) error {
+	data, err := sc.Marshal()
+	if err != nil {
+		return fmt.Errorf("dev fake agents: %w", err)
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.sim != nil && string(data) == string(d.applied) {
+		return nil
+	}
 	if d.sim == nil {
 		sim, err := fake.New(sc)
 		if err != nil {
@@ -85,12 +104,19 @@ func (d *devAgents) apply(sc *fake.Scenario) error {
 			errs = append(errs, d.serveLocked(name, name == sc.Host.Name))
 		}
 	}
-	return errors.Join(errs...)
+	if err := errors.Join(errs...); err != nil {
+		// Not recorded as applied, so the controller's retry serves the
+		// agents that failed instead of taking it as unchanged.
+		d.applied = nil
+		return err
+	}
+	d.applied = data
+	return nil
 }
 
 // serveLocked serves one agent on a fresh loopback port.
 func (d *devAgents) serveLocked(name string, host bool) error {
-	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	lis, err := d.listen()
 	if err != nil {
 		return err
 	}
@@ -107,12 +133,15 @@ func (d *devAgents) serveLocked(name string, host bool) error {
 
 // activatePendingPolicy stands in for the operator running `hvmc agent
 // policy sync` on the host: a policy the coordinator proposed becomes
-// active.
+// active, unless the scenario's host holds it pending.
 func (d *devAgents) activatePendingPolicy() {
 	d.mu.Lock()
 	sim := d.sim
 	d.mu.Unlock()
-	if sim != nil && sim.Scenario().PendingPolicy != nil {
+	if sim == nil {
+		return
+	}
+	if sc := sim.Scenario(); sc.PendingPolicy != nil && !sc.Host.HoldPendingPolicy {
 		_ = sim.ActivatePendingPolicy()
 	}
 }
@@ -146,7 +175,8 @@ func devScenario(ctx context.Context, r client.Reader, namespace string, hc *v1a
 }
 
 // derivedScenario simulates the host and VMs hc declares: every VM running
-// at its base plus margin, half of its base in use.
+// at its base plus margin, half of its base in use, Windows guests with a
+// page file as large as their memory.
 func derivedScenario(hc *v1alpha1.HostConfig) *fake.Scenario {
 	host := "host"
 	if len(hc.Spec.Agents) > 0 {
@@ -174,9 +204,11 @@ func derivedScenario(hc *v1alpha1.HostConfig) *fake.Scenario {
 		if vm.GuestOS == v1alpha1.GuestOSWindows {
 			os = fake.OSWindows
 		}
-		sc.Guests = append(sc.Guests, fake.GuestSpec{
-			Name: vm.Name, VM: vm.Name, OS: os, Total: startup, Used: fake.Bytes(vm.Base.Value() / 2),
-		})
+		g := fake.GuestSpec{Name: vm.Name, VM: vm.Name, OS: os, Total: startup, Used: fake.Bytes(vm.Base.Value() / 2)}
+		if os == fake.OSWindows {
+			g.PageFile = startup
+		}
+		sc.Guests = append(sc.Guests, g)
 	}
 	sc.Host.Total = max(devHostTotal, sum+sc.Host.Overhead+8*fake.GiB)
 	return sc

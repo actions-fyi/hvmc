@@ -1,0 +1,60 @@
+{
+  "at": "2026-03-04T05:06:07Z",
+  "result": "warning",
+  "hostConfig": {
+    "found": true,
+    "generation": 1,
+    "observedGeneration": 1
+  },
+  "ledger": {
+    "level": "ok",
+    "ready": true,
+    "frozen": false,
+    "reason": "HostAgentReady"
+  },
+  "agents": [
+    {
+      "name": "host",
+      "role": "host",
+      "level": "warning",
+      "state": "Ready",
+      "reason": "Serving",
+      "version": "v0.2.0",
+      "lastSeen": "2026-03-04T05:06:04Z",
+      "identity": "verified",
+      "certificate": "rotation-failing",
+      "certExpiry": "2026-03-10T05:06:07Z",
+      "renewAt": "2026-02-28T05:06:07Z",
+      "policy": "in-sync",
+      "policyMessage": "active policy sha256:0123"
+    },
+    {
+      "name": "docker-host-1",
+      "role": "guest",
+      "level": "ok",
+      "state": "Ready",
+      "reason": "Serving",
+      "version": "v0.2.0",
+      "lastSeen": "2026-03-04T05:06:04Z",
+      "identity": "verified",
+      "certificate": "valid",
+      "certExpiry": "2026-03-29T05:06:07Z",
+      "renewAt": "2026-03-19T05:06:07Z"
+    }
+  ],
+  "vms": [
+    {
+      "name": "docker-host-1",
+      "guestOS": "windows",
+      "mode": "static",
+      "level": "ok"
+    }
+  ],
+  "findings": [
+    {
+      "level": "warning",
+      "subject": "agent host",
+      "message": "certificate rotation is failing: it was due for renewal at 2026-02-28T05:06:07Z and expires at 2026-03-10T05:06:07Z; see the coordinator's CertificateRotationFailed events"
+    }
+  ]
+}
