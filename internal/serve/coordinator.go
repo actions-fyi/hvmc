@@ -66,18 +66,22 @@ type runConfig struct {
 	afterRebuild       func()
 }
 
-// Option adjusts how New runs the coordinator; for tests.
+// Option adjusts how New runs the coordinator. Options exist for tests and
+// for embedding the coordinator in another process; `hvmc serve` passes
+// none, and without them every production default applies.
 type Option func(*runConfig)
 
 // WithStatusInterval replaces the minimum time between two HostConfig
-// status writes (DefaultStatusInterval); for tests.
+// status writes (default DefaultStatusInterval, 10 s, DESIGN §5). Tests
+// shorten it so status follows changes quickly.
 func WithStatusInterval(d time.Duration) Option {
 	return func(c *runConfig) { c.statusInterval = d }
 }
 
-// WithIsolation registers the coordinator's metrics with reg instead of the
-// process-wide registry and lets its controllers reuse names, so a process
-// can create more than one coordinator; for tests.
+// WithIsolation registers the coordinator's metrics with reg instead of
+// controller-runtime's process-wide registry (the one /metrics serves by
+// default) and lets its controllers reuse names, so one process can create
+// more than one coordinator, as tests and embedders do.
 func WithIsolation(reg prometheus.Registerer) Option {
 	return func(c *runConfig) { c.registry, c.skipNameValidation = reg, true }
 }
