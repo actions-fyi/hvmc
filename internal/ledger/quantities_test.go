@@ -205,7 +205,7 @@ func TestSnapshotQuantityVariants(t *testing.T) {
 		{
 			name: "per-VM margin",
 			mod: func(f *fixture) {
-				f.cfg.VMs[0].Margin = ptr(1 * Gi)
+				f.cfg.VMs[0].Margin = new(1 * Gi)
 				f.l.Configure(f.cfg)
 			},
 			vm:    "vm-a",

@@ -150,7 +150,7 @@ func newHelm(t *testing.T) *helm {
 	return &helm{
 		modfile: modfile,
 		env: append(os.Environ(),
-			// Same build cache entry as the Makefile's `go tool helm`.
+			// Same build cache entry as the Taskfile's `go tool helm`.
 			"CGO_ENABLED=0",
 			"HELM_CACHE_HOME="+filepath.Join(home, "cache"),
 			"HELM_CONFIG_HOME="+filepath.Join(home, "config"),
@@ -226,9 +226,9 @@ func compare(t *testing.T, golden string, got []byte) {
 	}
 	want, err := os.ReadFile(golden)
 	if err != nil {
-		t.Fatalf("%v (run `make helm-golden` to create it)", err)
+		t.Fatalf("%v (run `task helm-golden` to create it)", err)
 	}
 	if diff := cmp.Diff(string(want), string(got)); diff != "" {
-		t.Errorf("%s differs (-want +got; run `make helm-golden` if the change is intended):\n%s", golden, diff)
+		t.Errorf("%s differs (-want +got; run `task helm-golden` if the change is intended):\n%s", golden, diff)
 	}
 }

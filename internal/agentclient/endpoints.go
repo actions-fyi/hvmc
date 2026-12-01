@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"slices"
 	"sync"
@@ -368,9 +369,7 @@ func setLabels(m *metav1.ObjectMeta, want map[string]string) {
 	if m.Labels == nil {
 		m.Labels = map[string]string{}
 	}
-	for k, v := range want {
-		m.Labels[k] = v
-	}
+	maps.Copy(m.Labels, want)
 }
 
 // ensureOwner adds owner to m unless m already references it.

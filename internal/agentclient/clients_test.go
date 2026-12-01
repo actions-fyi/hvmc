@@ -123,7 +123,7 @@ func TestHostClientWatchAndWrites(t *testing.T) {
 		t.Errorf("snapshot after grow = %+v", snap)
 	}
 
-	res, err = h.SetDynamicLimits(e.ctx, "vm-dm", nil, ptr(12*gib))
+	res, err = h.SetDynamicLimits(e.ctx, "vm-dm", nil, new(12*gib))
 	must(t, err)
 	if res.After.Dynamic == nil || res.After.Dynamic.Maximum != 12*gib || res.Outcome().MaximumAfter != 12*gib {
 		t.Errorf("SetDynamicLimits = %+v", res)
