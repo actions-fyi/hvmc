@@ -1,0 +1,31 @@
+name: Test
+# Builds and tests the module on a Windows runner (the agent's Windows code,
+# the pwsh worker protocol tests). go.yml's task ci runs on Linux only.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+      - name: Build
+        run: go build ./...
+      - name: Test
+        run: go test ./...
