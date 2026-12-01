@@ -25,6 +25,13 @@
         "kubernetes/kubernetes"
       ],
       "groupName": "kubernetes"
+    },
+    {
+      "description": "kubectl (Taskfile.yml KUBECTL_VERSION) is never merged automatically: its KUBECTL_SHA256 must be updated by hand in the same pull request (from the release's kubectl.sha256) before merging, or the kubectl download and ct install fail closed. A kubernetes group update that includes kubectl therefore waits for a human too",
+      "matchPackageNames": [
+        "kubernetes/kubernetes"
+      ],
+      "automerge": false
     }
   ],
   "pip-compile": {
