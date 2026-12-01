@@ -1,0 +1,6 @@
+HostConfig default: not found
+
+Findings
+  failure  hostconfig: HostConfig "default" not found: hvmc is not installed or the coordinator has not applied it yet
+
+Result: failure

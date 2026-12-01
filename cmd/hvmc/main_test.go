@@ -18,7 +18,7 @@ func TestRun(t *testing.T) {
 		{name: "flag", args: []string{"--version"}, wantCode: 0, wantOut: "hvmc dev\n"},
 		{name: "no args", args: nil, wantCode: 2, wantErr: "Usage:"},
 		{name: "unknown", args: []string{"bogus"}, wantCode: 2, wantErr: `unknown command "bogus"`},
-		{name: "stub", args: []string{"check"}, wantCode: 1, wantErr: "hvmc check: not implemented yet"},
+		{name: "stub", args: []string{"test", "run"}, wantCode: 1, wantErr: "hvmc test run: not implemented yet"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out, errOut bytes.Buffer
