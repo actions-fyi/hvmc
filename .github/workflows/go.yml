@@ -20,4 +20,6 @@ jobs:
     # What the jobs of _go.yml declare; a called job can't get more.
     permissions:
       contents: read # List the modules, and check the repository out
-    uses: actions-fyi/shared-workflows/.github/workflows/_go.yml@v4.6.0
+      # Unused on pushes, but _go.yml declares it for the API level of pull requests.
+      pull-requests: read # Read the pull request's title for its API level
+    uses: actions-fyi/shared-workflows/.github/workflows/_go.yml@v5.0.0

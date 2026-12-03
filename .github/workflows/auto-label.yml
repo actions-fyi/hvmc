@@ -1,4 +1,11 @@
 name: Triage
+# Classifies opened issues with _triage.yml of actions-fyi/shared-workflows; see there. The
+# provider comes from the organization's Actions variables, each of which may be unset, for
+# _triage.yml's default: LLM_API_FORMAT, LLM_BASE_URL and LLM_MODEL. The credential is Anthropic's
+# workload identity federation once ANTHROPIC_FEDERATION_RULE_ID and ANTHROPIC_ORGANIZATION_ID are
+# set, with ANTHROPIC_SERVICE_ACCOUNT_ID and ANTHROPIC_WORKSPACE_ID when the rule needs them, all
+# organization variables; until then, the LLM_API_KEY secret. The issue types are read from the
+# organization's settings.
 on:
   issues:
     types: [opened]
@@ -8,18 +15,26 @@ permissions: {}
 jobs:
   triage:
     name: Triage
-    # Not in a fork: Claude and Prompt Guard need the org's secrets, which a fork doesn't get.
+    # Not in a fork: the model and Prompt Guard need the org's secrets, which a fork doesn't get.
     if: github.repository_owner == 'actions-fyi'
     cache-mode: none
     # The union of what the jobs of _triage.yml declare; a called job can't get more.
     permissions:
-      contents: read # Check out the default branch
-      id-token: write # Log in to OpenBao for Prompt Guard
-      issues: write # Read the repository's labels, label issues, and escalate a flagged one
+      contents: read # The egress firewall reads .github/egress-firewall.yaml with this token
+      id-token: write # Log in to OpenBao for Prompt Guard; workload identity federation
+      issues: write # Read the labels, label issues, set their type, and escalate a flagged one
       pull-requests: write # Declared by Prompt Guard's shared workflow, unused on issues
-    uses: actions-fyi/shared-workflows/.github/workflows/_triage.yml@v4.6.0
+    uses: actions-fyi/shared-workflows/.github/workflows/_triage.yml@v5.0.0
+    with:
+      api-format: ${{ vars.LLM_API_FORMAT }}
+      base-url: ${{ vars.LLM_BASE_URL }}
+      model: ${{ vars.LLM_MODEL }}
+      federation-rule-id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+      federation-organization-id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      federation-service-account-id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+      federation-workspace-id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
     secrets:
-      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
       PROMPT_GUARD_CLIENT_ID: ${{ secrets.PROMPT_GUARD_CLIENT_ID }}
       CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
       CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
