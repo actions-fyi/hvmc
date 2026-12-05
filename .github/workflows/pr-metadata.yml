@@ -1,9 +1,30 @@
 name: PR Metadata
 # Lint Metadata is the org ruleset workflow that checks the title. Its runs on pull requests start
-# this listener, which runs with the secrets and a write token, for fork pull requests too.
+# this listener, which runs with the secrets and a write token, for fork pull requests too. A
+# workflow_run trigger matches workflows by name, not by file, so that workflow keeps a full name
+# of its own instead of the bare Lint. "Check Metadata" is its old name, and it stays: in a
+# repository where Lint Metadata ran before its rename, a workflow_run trigger only matches it by
+# its old name, though its runs, and the event the jobs below test, show the new one. See
+# actions-fyi/.github#127.
+#
+# A title edit starts no run of Lint Metadata, so the same listener also follows Relay Title Edit,
+# title-edit.yml, which runs on edited pull requests, where the rerun job re-runs Lint Metadata when
+# the title changed; see _metadata-rerun.yml. The labels job makes the type labels follow the
+# edited title; see _title-labels.yml. Each job runs only on its own workflows' runs, and the rerun
+# and labels jobs get no secrets.
+#
+# The Go and TypeScript checks, Test Go and Test TypeScript, the org ruleset workflows, fail when
+# a title declares a lower level than the pull request's change to the exported API has. The level
+# job raises such a title; see _title-level.yml.
+#
+# A workflow_run trigger can't filter by conclusion, so every completed run of a listed workflow
+# starts this listener. Each job decides in its own if whether it acts on that run, so a reusable
+# workflow is only expanded for a run it acts on, and any other run shows one skipped job per job
+# here. Only workflows with names of their own are listed: the Go template, whose copies run on
+# pushes and are named Test, as are other checks, doesn't start it.
 on:
   workflow_run:
-    workflows: ["Lint Metadata"]
+    workflows: ["Lint Metadata", "Check Metadata", "Relay Title Edit", "Test Go", "Test TypeScript"]
     types: [completed]
 
 permissions: {}
@@ -12,7 +33,9 @@ jobs:
   metadata:
     name: Metadata
     # Not in a fork: Claude and Prompt Guard need the org's secrets, which a fork doesn't get.
-    if: github.repository_owner == 'actions-fyi'
+    if: >-
+      github.repository_owner == 'actions-fyi'
+      && github.event.workflow_run.name == 'Lint Metadata'
     cache-mode: none
     permissions:
       actions: write # Re-run the failed Lint Metadata jobs
@@ -21,6 +44,59 @@ jobs:
       issues: write # Read the repository's labels, label the pull request, and escalate a flag
       pull-requests: write # Read the pull request; apply the title, labels and description
     uses: actions-fyi/shared-workflows/.github/workflows/_pr-metadata.yml@v5.5.2
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      PROMPT_GUARD_CLIENT_ID: ${{ secrets.PROMPT_GUARD_CLIENT_ID }}
+      CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+      CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+
+  rerun:
+    name: Re-run Lint Metadata
+    # Not in a fork: nothing there listens for the runs it would re-run.
+    if: >-
+      github.repository_owner == 'actions-fyi'
+      && github.event.workflow_run.name == 'Relay Title Edit'
+    # A low-trust trigger: the rerun job needs no cache.
+    cache-mode: none
+    # What the rerun job of _metadata-rerun.yml declares; a called job can't get more.
+    permissions:
+      actions: write # Read the relay run's jobs; re-run the Lint Metadata runs
+    uses: actions-fyi/shared-workflows/.github/workflows/_metadata-rerun.yml@v5.5.2
+
+  labels:
+    name: Labels
+    # Not in a fork: nothing there listens for the relay's runs.
+    if: >-
+      github.repository_owner == 'actions-fyi'
+      && github.event.workflow_run.name == 'Relay Title Edit'
+    # A low-trust trigger: the labels job needs no cache.
+    cache-mode: none
+    # What the labels job of _title-labels.yml declares; a called job can't get more.
+    permissions:
+      issues: write # Read the repository's labels; add and remove labels
+      pull-requests: write # Read the pull request; label it
+    uses: actions-fyi/shared-workflows/.github/workflows/_title-labels.yml@v5.5.2
+
+  level:
+    name: Title Level
+    # Not in a fork: Claude and Prompt Guard need the org's secrets, which a fork doesn't get. Only
+    # a pull request's failed first run: a re-run follows a title fix, and a passed run needs none.
+    if: >-
+      github.repository_owner == 'actions-fyi'
+      && (github.event.workflow_run.name == 'Test Go'
+        || github.event.workflow_run.name == 'Test TypeScript')
+      && github.event.workflow_run.event == 'pull_request'
+      && github.event.workflow_run.conclusion == 'failure'
+      && github.event.workflow_run.run_attempt == 1
+    cache-mode: none
+    # The union of what the jobs of _title-level.yml declare; a called job can't get more.
+    permissions:
+      actions: write # Read the run's verdicts; re-run the API Level jobs
+      contents: read # The egress firewall reads .github/egress-firewall.yaml with this token
+      id-token: write # Log in to OpenBao for Prompt Guard
+      issues: write # Escalate a flag; add and remove labels
+      pull-requests: write # Read the pull request; apply the title; label it
+    uses: actions-fyi/shared-workflows/.github/workflows/_title-level.yml@v5.5.2
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       PROMPT_GUARD_CLIENT_ID: ${{ secrets.PROMPT_GUARD_CLIENT_ID }}
