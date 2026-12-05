@@ -52,4 +52,4 @@ jobs:
       pull-requests: read # Find the pull request of the run
       code-quality: write # Upload the coverage reports to GitHub Code Quality
       id-token: write # Exchange the job's OIDC token with DeepSource
-    uses: actions-fyi/shared-workflows/.github/workflows/_coverage.yml@v5.3.0
+    uses: actions-fyi/shared-workflows/.github/workflows/_coverage.yml@v5.4.0
