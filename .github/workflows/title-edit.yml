@@ -1,0 +1,22 @@
+name: Relay Title Edit
+# Relays a pull request's title edit to the PR Metadata listener, pr-metadata.yml, with
+# _title-edit.yml of actions-fyi/shared-workflows; see there. Lint Metadata, the org ruleset
+# workflow that checks the title, doesn't run on edited pull requests, so without this a title fixed
+# by hand stays red until someone re-runs the check.
+#
+# pr-metadata.yml listens to runs of this name, so the name stays the same as the shared
+# workflow's.
+on:
+  pull_request:
+    types: [edited]
+
+permissions: {}
+
+jobs:
+  title-edit:
+    name: Title Edit
+    # Not in a fork: nothing there listens for this run.
+    if: github.repository_owner == 'actions-fyi'
+    # The relay job of _title-edit.yml needs no permissions.
+    permissions: {}
+    uses: actions-fyi/shared-workflows/.github/workflows/_title-edit.yml@v5.5.2

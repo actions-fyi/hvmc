@@ -22,9 +22,9 @@ mode: log
 allow:
   # GitHub, beyond the defaults
   - api.github.com # REST and GraphQL API: gh, github-script, the actions
-  - uploads.github.com # CodeQL's SARIF upload
+  - uploads.github.com # CodeQL's SARIF upload, and release asset uploads
   - release-assets.githubusercontent.com # release downloads: bun, node, gh extensions, re2
-  - ghcr.io # actionlint's container image
+  - ghcr.io # actionlint's container image, and the release images
   - pkg-containers.githubusercontent.com # ghcr.io's blobs
   # Package registries
   - registry.npmjs.org # renovate-config-validator, Wrangler, and Claude Code through bun
@@ -49,6 +49,14 @@ allow:
   - tuf-repo-cdn.sigstore.dev # TUF trust root
   - tuf-repo.github.com # GitHub's TUF trust root
   - tmaproduction.blob.core.windows.net # GitHub's TUF trust root storage
+  # Releases: _go-release.yml's image job and the attestations of every release job; from the
+  # tools' configuration, not Harden-Runner's records, which the first releases will complete
+  - cgr.dev # ko's default base image, cgr.dev/chainguard/static
+  - index.docker.io # Docker Hub: base images a repository's .ko.yaml names, such as busybox:musl
+  - auth.docker.io # Docker Hub's token service
+  - production.cloudfront.docker.com # Docker Hub's blobs
+  - fulcio.sigstore.dev # Sigstore's certificate authority: public repositories' attestations
+  - rekor.sigstore.dev # Sigstore's transparency log: public repositories' attestations
   # DeepSource: _coverage.yml's report job, where coverage-providers names deepsource
   - cli.deepsource.com # the CLI's download
   - app.deepsource.com # the CLI's API: the OIDC exchange and the report
