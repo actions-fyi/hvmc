@@ -31,6 +31,7 @@ workflows:
         - 'actions/setup-go@v7.1.0'
         - 'go-task/setup-task@v2.2.0'
     '.github/workflows/renovate.yml': []
+    '.github/workflows/title-edit.yml': []
     '.github/workflows/windows.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-go@v7.1.0'
