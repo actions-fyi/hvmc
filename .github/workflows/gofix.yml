@@ -25,4 +25,4 @@ jobs:
     # What the fix job of _gofix.yml declares; a called job can't get more.
     permissions:
       contents: read # Check the repository out
-    uses: actions-fyi/shared-workflows/.github/workflows/_gofix.yml@v5.4.0
+    uses: actions-fyi/shared-workflows/.github/workflows/_gofix.yml@v5.5.0
