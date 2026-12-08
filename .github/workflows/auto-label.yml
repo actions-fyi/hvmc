@@ -24,7 +24,7 @@ jobs:
       id-token: write # Log in to OpenBao for Prompt Guard; workload identity federation
       issues: write # Read the labels, label issues, set their type, and escalate a flagged one
       pull-requests: write # Declared by Prompt Guard's shared workflow, unused on issues
-    uses: actions-fyi/shared-workflows/.github/workflows/_triage.yml@v5.5.3
+    uses: actions-fyi/shared-workflows/.github/workflows/_triage.yml@v5.6.0
     with:
       api-format: ${{ vars.LLM_API_FORMAT }}
       base-url: ${{ vars.LLM_BASE_URL }}

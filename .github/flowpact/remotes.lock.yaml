@@ -2,8 +2,8 @@
 # The interfaces of the remote reusable workflows and actions this repository uses, at the commit each resolved to.
 version: 1
 remotes:
-  actions-fyi/shared-workflows/.github/workflows/_actions-lock.yml@v5.5.3:
-    sha: 115a702b943296ba7410fbffd30f7f2b70f91d4e
+  actions-fyi/shared-workflows/.github/workflows/_actions-lock.yml@v5.6.0:
+    sha: e21af1a60c59f2908a37bed46a8d0eb8ba403ed3
     kind: workflow
     jobPermissions:
       changes:
@@ -15,8 +15,8 @@ remotes:
       commit:
         contents: read
         id-token: write
-  actions-fyi/shared-workflows/.github/workflows/_claude.yml@v5.5.3:
-    sha: 115a702b943296ba7410fbffd30f7f2b70f91d4e
+  actions-fyi/shared-workflows/.github/workflows/_claude.yml@v5.6.0:
+    sha: e21af1a60c59f2908a37bed46a8d0eb8ba403ed3
     kind: workflow
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
@@ -38,8 +38,8 @@ remotes:
         issues: write
         id-token: write
         actions: read
-  actions-fyi/shared-workflows/.github/workflows/_codeql.yml@v5.5.3:
-    sha: 115a702b943296ba7410fbffd30f7f2b70f91d4e
+  actions-fyi/shared-workflows/.github/workflows/_codeql.yml@v5.6.0:
+    sha: e21af1a60c59f2908a37bed46a8d0eb8ba403ed3
     kind: workflow
     inputs:
       languages:
@@ -58,8 +58,8 @@ remotes:
       results:
         contents: read
         id-token: write
-  actions-fyi/shared-workflows/.github/workflows/_coverage.yml@v5.5.3:
-    sha: 115a702b943296ba7410fbffd30f7f2b70f91d4e
+  actions-fyi/shared-workflows/.github/workflows/_coverage.yml@v5.6.0:
+    sha: e21af1a60c59f2908a37bed46a8d0eb8ba403ed3
     kind: workflow
     jobPermissions:
       find:
@@ -73,8 +73,8 @@ remotes:
         contents: read
         actions: read
         id-token: write
-  actions-fyi/shared-workflows/.github/workflows/_explain.yml@v5.5.3:
-    sha: 115a702b943296ba7410fbffd30f7f2b70f91d4e
+  actions-fyi/shared-workflows/.github/workflows/_explain.yml@v5.6.0:
+    sha: e21af1a60c59f2908a37bed46a8d0eb8ba403ed3
     kind: workflow
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
@@ -95,8 +95,8 @@ remotes:
       resolve-report:
         issues: write
         pull-requests: write
-  actions-fyi/shared-workflows/.github/workflows/_flowpact.yml@v5.5.3:
-    sha: 115a702b943296ba7410fbffd30f7f2b70f91d4e
+  actions-fyi/shared-workflows/.github/workflows/_flowpact.yml@v5.6.0:
+    sha: e21af1a60c59f2908a37bed46a8d0eb8ba403ed3
     kind: workflow
     jobPermissions:
       check:
@@ -112,8 +112,8 @@ remotes:
         id-token: write
       issue:
         issues: write
-  actions-fyi/shared-workflows/.github/workflows/_go.yml@v5.5.3:
-    sha: 115a702b943296ba7410fbffd30f7f2b70f91d4e
+  actions-fyi/shared-workflows/.github/workflows/_go.yml@v5.6.0:
+    sha: e21af1a60c59f2908a37bed46a8d0eb8ba403ed3
     kind: workflow
     inputs:
       working-directory:
@@ -145,8 +145,8 @@ remotes:
         contents: read
       api-level:
         pull-requests: read
-  actions-fyi/shared-workflows/.github/workflows/_gofix.yml@v5.5.3:
-    sha: 115a702b943296ba7410fbffd30f7f2b70f91d4e
+  actions-fyi/shared-workflows/.github/workflows/_gofix.yml@v5.6.0:
+    sha: e21af1a60c59f2908a37bed46a8d0eb8ba403ed3
     kind: workflow
     inputs:
       working-directory:
@@ -158,15 +158,15 @@ remotes:
     jobPermissions:
       fix:
         contents: read
-  actions-fyi/shared-workflows/.github/workflows/_label-sync.yml@v5.5.3:
-    sha: 115a702b943296ba7410fbffd30f7f2b70f91d4e
+  actions-fyi/shared-workflows/.github/workflows/_label-sync.yml@v5.6.0:
+    sha: e21af1a60c59f2908a37bed46a8d0eb8ba403ed3
     kind: workflow
     jobPermissions:
       labels:
         contents: read
         issues: write
-  actions-fyi/shared-workflows/.github/workflows/_pr-metadata.yml@v5.5.3:
-    sha: 115a702b943296ba7410fbffd30f7f2b70f91d4e
+  actions-fyi/shared-workflows/.github/workflows/_pr-metadata.yml@v5.6.0:
+    sha: e21af1a60c59f2908a37bed46a8d0eb8ba403ed3
     kind: workflow
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
@@ -213,8 +213,8 @@ remotes:
         contents: read
       post-description:
         pull-requests: write
-  actions-fyi/shared-workflows/.github/workflows/_renovate.yml@v5.5.3:
-    sha: 115a702b943296ba7410fbffd30f7f2b70f91d4e
+  actions-fyi/shared-workflows/.github/workflows/_renovate.yml@v5.6.0:
+    sha: e21af1a60c59f2908a37bed46a8d0eb8ba403ed3
     kind: workflow
     jobPermissions:
       renovate:
@@ -224,8 +224,8 @@ remotes:
       fix:
         contents: read
         id-token: write
-  actions-fyi/shared-workflows/.github/workflows/_triage.yml@v5.5.3:
-    sha: 115a702b943296ba7410fbffd30f7f2b70f91d4e
+  actions-fyi/shared-workflows/.github/workflows/_triage.yml@v5.6.0:
+    sha: e21af1a60c59f2908a37bed46a8d0eb8ba403ed3
     kind: workflow
     inputs:
       api-format:
@@ -271,8 +271,8 @@ remotes:
         issues: read
       apply:
         issues: write
-  actions-fyi/shared-workflows/.github/workflows/_zizmor.yml@v5.5.3:
-    sha: 115a702b943296ba7410fbffd30f7f2b70f91d4e
+  actions-fyi/shared-workflows/.github/workflows/_zizmor.yml@v5.6.0:
+    sha: e21af1a60c59f2908a37bed46a8d0eb8ba403ed3
     kind: workflow
     inputs:
       zizmor-version:
