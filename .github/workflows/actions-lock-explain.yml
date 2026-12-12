@@ -2,11 +2,12 @@ name: Explain Actions Lockfile
 # "Validate Actions Lockfile" is the org ruleset workflow on pull requests, and
 # actions-lock-push.yml on main; this listener reports their failures and resolves the reports when
 # they pass.
-# "Check Actions Lockfile" is the old name. It stays until the org ruleset workflow of
-# actions-fyi/ruleset-workflows is renamed; after that it can be removed.
+# "Check Actions Lockfile" is the ruleset workflow's old name, and it stays: in a repository where
+# the ruleset workflow ran before its rename, a workflow_run trigger only matches it by its old
+# name, though its runs show the new one. See actions-fyi/.github#127.
 on:
   workflow_run:
-    workflows: ["Validate Actions Lockfile"]
+    workflows: ["Validate Actions Lockfile", "Check Actions Lockfile"]
     types: [completed]
 
 permissions: {}
@@ -23,6 +24,6 @@ jobs:
       contents: read # Check out the default branch for the screen job
       issues: write # Open, comment on and close the issue of a failure on main
       pull-requests: write # Find the pull request; create, update and minimize the comment
-    uses: actions-fyi/shared-workflows/.github/workflows/_explain.yml@v5.8.1
+    uses: actions-fyi/shared-workflows/.github/workflows/_explain.yml@v7.0.0
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
