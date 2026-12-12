@@ -1,0 +1,54 @@
+name: Release
+# A workflow template of actions-fyi/.github: a repository with a Go module at its root adds it
+# from Actions > New workflow. On the push of a v* tag it drafts the release: it checks the tag,
+# builds and attests the binaries and the image the repository's custom properties ask for, and
+# attaches them to the tag's draft. It publishes nothing: the release manager reviews the draft and
+# publishes it, which starts distribute.yml. The jobs live in _go-release.yml of
+# actions-fyi/shared-workflows; see there for the checks, the custom properties and the names.
+#
+# Configured without editing this file, so the copy stays the same in every repository:
+# - The custom properties go-release-platforms and go-release-image, which org owners set.
+# - The repository variables GO_RELEASE_COMMANDS, the packages to ship as binaries, and
+#   GO_RELEASE_IMAGE, the package the image is built from; both optional.
+# - The org's variable DOCKERHUB_USERNAME and secret DOCKERHUB_TOKEN, a read-only Docker Hub token,
+#   with which the image job pulls a base image from Docker Hub; without them, it pulls anonymously.
+# - The custom property go-release-sign, which org owners set: true signs the release's checksums
+#   with the org's release key in OpenBao. The repository then also needs a release environment
+#   that admits only v* tags. The org's secrets CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET,
+#   the Cloudflare Access service token in front of OpenBao, are passed for it.
+# - The custom property go-release-deb, which org owners set: true also packages the linux binaries
+#   as .deb, configured by the repository's packaging/nfpm.yaml.
+#
+# The repository also needs immutable releases, and a tag ruleset on v* that lets only release
+# managers create tags and allows no updates or deletions: the jobs build and sign whatever the tag
+# points at.
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+# One run per tag at a time. A second push of the same tag can't happen under the ruleset; a re-run
+# waits for the run before it rather than cancelling its uploads.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  go:
+    name: Go
+    # What the jobs of _go-release.yml declare; a called job can't get more.
+    permissions:
+      contents: read # Check the repository out, and compare the tag with the default branch
+      id-token: write # Exchange for the Octo STS token that writes the draft; sign the attestations
+      attestations: write # Store the attestations
+      packages: write # Push the image to the GitHub Container Registry
+    uses: actions-fyi/shared-workflows/.github/workflows/_go-release.yml@v8.0.0
+    with:
+      commands: ${{ vars.GO_RELEASE_COMMANDS }}
+      image-package: ${{ vars.GO_RELEASE_IMAGE }}
+      dockerhub-username: ${{ vars.DOCKERHUB_USERNAME }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+      CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+      CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
