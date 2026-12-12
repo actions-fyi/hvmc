@@ -8,7 +8,7 @@ package hvmc.agent.v1;
 import "google/protobuf/timestamp.proto";
 import "hvmc/agent/v1/common.proto";
 
-option go_package = "github.com/matfax/hvmc/internal/agentapi/hvmc/agent/v1;agentv1";
+option go_package = "github.com/actions-fyi/hvmc/internal/agentapi/hvmc/agent/v1;agentv1";
 
 // GuestAgent reports the guest's view of its memory. The coordinator uses it
 // for `used` (total − available), for grow verification (guest total must

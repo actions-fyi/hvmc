@@ -17,7 +17,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	agentv1 "github.com/matfax/hvmc/internal/agentapi/hvmc/agent/v1"
+	agentv1 "github.com/actions-fyi/hvmc/internal/agentapi/hvmc/agent/v1"
 )
 
 // certState is an agent's key material.

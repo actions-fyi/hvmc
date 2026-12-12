@@ -6,7 +6,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
-	"github.com/matfax/hvmc/internal/fake"
+	"github.com/actions-fyi/hvmc/internal/fake"
 )
 
 func TestScenarioYAMLRoundTrip(t *testing.T) {

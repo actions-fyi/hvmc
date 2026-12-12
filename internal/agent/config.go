@@ -16,8 +16,8 @@ import (
 
 	"sigs.k8s.io/yaml"
 
-	"github.com/matfax/hvmc/internal/fileacl"
-	"github.com/matfax/hvmc/internal/pki"
+	"github.com/actions-fyi/hvmc/internal/fileacl"
+	"github.com/actions-fyi/hvmc/internal/pki"
 )
 
 // Local configuration (DESIGN §4.3, §4.5)

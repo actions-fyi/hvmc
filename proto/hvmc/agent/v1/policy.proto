@@ -8,7 +8,7 @@ syntax = "proto3";
 
 package hvmc.agent.v1;
 
-option go_package = "github.com/matfax/hvmc/internal/agentapi/hvmc/agent/v1;agentv1";
+option go_package = "github.com/actions-fyi/hvmc/internal/agentapi/hvmc/agent/v1;agentv1";
 
 // Policy is the set of write permissions of one host agent. Reads (ListVMs,
 // WatchVMs) always cover every VM on the host; the policy restricts writes
