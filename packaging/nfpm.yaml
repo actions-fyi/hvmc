@@ -1,0 +1,18 @@
+# The Debian package the release builds from the hvmc binary: _deb.yml of
+# actions-fyi/shared-workflows reads this file on the push of a v* tag, with
+# VERSION, ARCH and BUILD_DIR set, and the org's apt repository serves the
+# result. The package installs the binary only.
+name: hvmc
+version: ${VERSION}
+arch: ${ARCH}
+maintainer: actions-fyi releases <releases@actions.fyi>
+description: Hyper-V Memory Coordinator, the coordinator and the agents for Hyper-V hosts and guests
+homepage: https://github.com/actions-fyi/hvmc
+license: MIT
+section: admin
+contents:
+  - src: ${BUILD_DIR}/hvmc
+    dst: /usr/bin/hvmc
+    expand: true
+    file_info:
+      mode: 0755

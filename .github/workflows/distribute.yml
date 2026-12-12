@@ -1,0 +1,31 @@
+name: Distribute
+# A workflow template of actions-fyi/.github: a repository that releases with go-release.yml adds
+# it from Actions > New workflow. When the release manager publishes a release, it verifies that
+# _go-release.yml built and attested every asset at the release's tag, then tags the image the
+# release names and announces the module to proxy.golang.org. The jobs live in _distribute.yml of
+# actions-fyi/shared-workflows; see there.
+#
+# The custom property go-release-apt, which org owners set: true also publishes the release's .deb
+# assets to the org's apt repository at https://apt.actions.fyi, prereleases to its prerelease
+# suite. The repository then also needs a release environment that admits only v* tags. The org's
+# secrets CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET, the Cloudflare Access service token in
+# front of OpenBao, are passed for it.
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  go:
+    name: Go
+    # What the jobs of _distribute.yml declare; a called job can't get more.
+    permissions:
+      contents: read # Download the release's assets, and read go.mod
+      attestations: read # Read the attestations
+      packages: write # Tag the image
+      id-token: write # Request the OIDC tokens that OpenBao's release-signing and apt-repo roles check
+    uses: actions-fyi/shared-workflows/.github/workflows/_distribute.yml@v8.0.0
+    secrets:
+      CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+      CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
