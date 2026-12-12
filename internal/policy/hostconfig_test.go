@@ -6,7 +6,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"k8s.io/apimachinery/pkg/api/resource"
 
-	"github.com/matfax/hvmc/api/v1alpha1"
+	"github.com/actions-fyi/hvmc/api/v1alpha1"
 )
 
 func qp(s string) *resource.Quantity {

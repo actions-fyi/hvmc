@@ -24,7 +24,7 @@ vars:
   TOOL: go tool -modfile="{{toSlash .ROOT_DIR}}/tools/go.mod"
   VERSION:
     sh: git describe --tags --always --dirty 2>/dev/null || echo dev
-  LDFLAGS: -s -w -X github.com/matfax/hvmc/internal/version.Version={{.VERSION}}
+  LDFLAGS: -s -w -X github.com/actions-fyi/hvmc/internal/version.Version={{.VERSION}}
   CHART: charts/hvmc
   # Input `buf breaking` compares against: a git ref or a directory holding
   # the old tree (CI passes an extracted copy of main).

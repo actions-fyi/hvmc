@@ -10,8 +10,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	agentv1 "github.com/matfax/hvmc/internal/agentapi/hvmc/agent/v1"
-	"github.com/matfax/hvmc/internal/policy"
+	agentv1 "github.com/actions-fyi/hvmc/internal/agentapi/hvmc/agent/v1"
+	"github.com/actions-fyi/hvmc/internal/policy"
 )
 
 func proposed() policy.Policy {

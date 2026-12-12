@@ -2,7 +2,7 @@
 package version
 
 // Version is the release version of hvmc. It is set at build time with
-// -ldflags "-X github.com/matfax/hvmc/internal/version.Version=<version>".
+// -ldflags "-X github.com/actions-fyi/hvmc/internal/version.Version=<version>".
 var Version = "dev"
 
 // String returns the version for display.

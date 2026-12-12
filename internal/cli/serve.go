@@ -10,8 +10,8 @@ import (
 	"github.com/spf13/cobra"
 	ctrl "sigs.k8s.io/controller-runtime"
 
-	"github.com/matfax/hvmc/internal/serve"
-	"github.com/matfax/hvmc/internal/version"
+	"github.com/actions-fyi/hvmc/internal/serve"
+	"github.com/actions-fyi/hvmc/internal/version"
 )
 
 // newServeCommand runs the coordinator (DESIGN §6). The chart sets its

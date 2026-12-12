@@ -18,8 +18,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 	"sigs.k8s.io/yaml"
 
-	"github.com/matfax/hvmc/api/v1alpha1"
-	"github.com/matfax/hvmc/internal/hostconfig"
+	"github.com/actions-fyi/hvmc/api/v1alpha1"
+	"github.com/actions-fyi/hvmc/internal/hostconfig"
 )
 
 // The chart ships HostConfig `default` in a ConfigMap (DESIGN §11); the

@@ -10,9 +10,9 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/testing/protocmp"
 
-	agentv1 "github.com/matfax/hvmc/internal/agentapi/hvmc/agent/v1"
-	"github.com/matfax/hvmc/internal/fake"
-	"github.com/matfax/hvmc/internal/policy"
+	agentv1 "github.com/actions-fyi/hvmc/internal/agentapi/hvmc/agent/v1"
+	"github.com/actions-fyi/hvmc/internal/fake"
+	"github.com/actions-fyi/hvmc/internal/policy"
 )
 
 func TestGetHostAndListVMs(t *testing.T) {

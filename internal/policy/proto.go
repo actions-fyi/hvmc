@@ -1,7 +1,7 @@
 package policy
 
 import (
-	agentv1 "github.com/matfax/hvmc/internal/agentapi/hvmc/agent/v1"
+	agentv1 "github.com/actions-fyi/hvmc/internal/agentapi/hvmc/agent/v1"
 )
 
 // Proto returns p as the wire message (policy.proto), VMs sorted by name.

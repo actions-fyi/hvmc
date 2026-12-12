@@ -25,9 +25,9 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/matfax/hvmc/internal/agent"
-	"github.com/matfax/hvmc/internal/pki"
-	"github.com/matfax/hvmc/internal/policy"
+	"github.com/actions-fyi/hvmc/internal/agent"
+	"github.com/actions-fyi/hvmc/internal/pki"
+	"github.com/actions-fyi/hvmc/internal/policy"
 )
 
 // enrollFixture is an EnrollHandler on a fake cluster with tokens for

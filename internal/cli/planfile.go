@@ -7,8 +7,8 @@ import (
 
 	"sigs.k8s.io/yaml"
 
-	"github.com/matfax/hvmc/internal/fake"
-	"github.com/matfax/hvmc/internal/ledger"
+	"github.com/actions-fyi/hvmc/internal/fake"
+	"github.com/actions-fyi/hvmc/internal/ledger"
 )
 
 // planFile is the --scenario file of `hvmc plan`: a fake-agent scenario

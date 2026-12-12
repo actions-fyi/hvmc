@@ -18,9 +18,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	clientfake "sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	"github.com/matfax/hvmc/api/v1alpha1"
-	"github.com/matfax/hvmc/internal/agentclient"
-	"github.com/matfax/hvmc/internal/ledger"
+	"github.com/actions-fyi/hvmc/api/v1alpha1"
+	"github.com/actions-fyi/hvmc/internal/agentclient"
+	"github.com/actions-fyi/hvmc/internal/ledger"
 )
 
 const entriesNS = "hvmc-system"

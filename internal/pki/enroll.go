@@ -24,8 +24,8 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/matfax/hvmc/api/v1alpha1"
-	"github.com/matfax/hvmc/internal/policy"
+	"github.com/actions-fyi/hvmc/api/v1alpha1"
+	"github.com/actions-fyi/hvmc/internal/policy"
 )
 
 // Enrollment endpoint (DESIGN §4.6); the wire format is in enrollwire.go.

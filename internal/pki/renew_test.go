@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/matfax/hvmc/internal/pki"
+	"github.com/actions-fyi/hvmc/internal/pki"
 )
 
 func TestRenewIfDue(t *testing.T) {

@@ -52,4 +52,4 @@ formatters:
   settings:
     goimports:
       local-prefixes:
-        - github.com/matfax/hvmc
+        - github.com/actions-fyi/hvmc

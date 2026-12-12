@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/matfax/hvmc/internal/agent"
-	"github.com/matfax/hvmc/internal/pki"
-	"github.com/matfax/hvmc/internal/policy"
+	"github.com/actions-fyi/hvmc/internal/agent"
+	"github.com/actions-fyi/hvmc/internal/pki"
+	"github.com/actions-fyi/hvmc/internal/policy"
 )
 
 // fixedClock reads testNow.

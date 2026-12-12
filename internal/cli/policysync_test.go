@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/matfax/hvmc/internal/policy"
+	"github.com/actions-fyi/hvmc/internal/policy"
 )
 
 const gib = int64(1) << 30

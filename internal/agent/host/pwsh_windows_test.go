@@ -14,7 +14,7 @@ import (
 
 	"google.golang.org/grpc/codes"
 
-	agentv1 "github.com/matfax/hvmc/internal/agentapi/hvmc/agent/v1"
+	agentv1 "github.com/actions-fyi/hvmc/internal/agentapi/hvmc/agent/v1"
 )
 
 // The real worker.ps1 under pwsh, against the mock Hyper-V module in

@@ -10,7 +10,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/matfax/hvmc/api/v1alpha1"
+	"github.com/actions-fyi/hvmc/api/v1alpha1"
 )
 
 // CASecretName is the Secret, in the release namespace, holding the CA that

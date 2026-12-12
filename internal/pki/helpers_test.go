@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/matfax/hvmc/internal/pki"
+	"github.com/actions-fyi/hvmc/internal/pki"
 )
 
 // t0 is the fixed start of every fake clock.

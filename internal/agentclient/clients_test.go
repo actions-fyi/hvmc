@@ -12,10 +12,10 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"k8s.io/apimachinery/pkg/api/resource"
 
-	"github.com/matfax/hvmc/api/v1alpha1"
-	"github.com/matfax/hvmc/internal/agentclient"
-	"github.com/matfax/hvmc/internal/fake"
-	"github.com/matfax/hvmc/internal/ledger"
+	"github.com/actions-fyi/hvmc/api/v1alpha1"
+	"github.com/actions-fyi/hvmc/internal/agentclient"
+	"github.com/actions-fyi/hvmc/internal/fake"
+	"github.com/actions-fyi/hvmc/internal/ledger"
 )
 
 func TestEndpoints(t *testing.T) {

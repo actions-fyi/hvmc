@@ -21,7 +21,7 @@ hvmc (Hyper-V Memory Coordinator) is a Go service running in Kubernetes that own
 
 ## 2. Repository and artifacts
 
-- Repo: `github.com/matfax/hvmc` (Go module path identical). License MIT.
+- Repo: `github.com/actions-fyi/hvmc` (Go module path identical). License MIT.
 - Binary: `hvmc`, single binary, subcommands:
   - `serve` — the coordinator.
   - `agent run|install|uninstall|enroll|status` — host or guest agent (`--role host|guest`); `install`/`uninstall` register and remove the agent as a native system service (Windows service or systemd unit, §4.5). No separate installer.

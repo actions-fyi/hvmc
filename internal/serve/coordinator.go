@@ -27,12 +27,12 @@ import (
 	ctrlmetrics "sigs.k8s.io/controller-runtime/pkg/metrics"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
-	"github.com/matfax/hvmc/api/v1alpha1"
-	"github.com/matfax/hvmc/internal/agentclient"
-	"github.com/matfax/hvmc/internal/controllers"
-	"github.com/matfax/hvmc/internal/hostconfig"
-	"github.com/matfax/hvmc/internal/ledger"
-	"github.com/matfax/hvmc/internal/pki"
+	"github.com/actions-fyi/hvmc/api/v1alpha1"
+	"github.com/actions-fyi/hvmc/internal/agentclient"
+	"github.com/actions-fyi/hvmc/internal/controllers"
+	"github.com/actions-fyi/hvmc/internal/hostconfig"
+	"github.com/actions-fyi/hvmc/internal/ledger"
+	"github.com/actions-fyi/hvmc/internal/pki"
 )
 
 // retryInterval paces the leader sequence's waits and retries.

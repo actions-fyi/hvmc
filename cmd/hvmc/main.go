@@ -7,7 +7,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/matfax/hvmc/internal/cli"
+	"github.com/actions-fyi/hvmc/internal/cli"
 )
 
 func main() {

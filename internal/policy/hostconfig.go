@@ -3,7 +3,7 @@ package policy
 import (
 	"k8s.io/apimachinery/pkg/api/resource"
 
-	"github.com/matfax/hvmc/api/v1alpha1"
+	"github.com/actions-fyi/hvmc/api/v1alpha1"
 )
 
 // defaultReserve mirrors the CRD default of HostConfig.spec.reserve, for
