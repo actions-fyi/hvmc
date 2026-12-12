@@ -17,7 +17,9 @@ workflows:
     '.github/workflows/claude.yml': []
     '.github/workflows/codeql.yml': []
     '.github/workflows/coverage.yml': []
+    '.github/workflows/distribute.yml': []
     '.github/workflows/flowpact.yml': []
+    '.github/workflows/go-release.yml': []
     '.github/workflows/go.yml': []
     '.github/workflows/gofix.yml': []
     '.github/workflows/image.yml':
