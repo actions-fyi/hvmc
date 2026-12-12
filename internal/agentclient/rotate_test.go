@@ -8,9 +8,9 @@ import (
 
 	"k8s.io/apimachinery/pkg/api/resource"
 
-	"github.com/matfax/hvmc/internal/agentclient"
-	"github.com/matfax/hvmc/internal/fake"
-	"github.com/matfax/hvmc/internal/pki"
+	"github.com/actions-fyi/hvmc/internal/agentclient"
+	"github.com/actions-fyi/hvmc/internal/fake"
+	"github.com/actions-fyi/hvmc/internal/pki"
 )
 
 func mustQuantity(s string) resource.Quantity { return resource.MustParse(s) }

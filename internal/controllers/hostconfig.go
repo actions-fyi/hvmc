@@ -18,11 +18,11 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	"github.com/matfax/hvmc/api/v1alpha1"
-	"github.com/matfax/hvmc/internal/agentclient"
-	"github.com/matfax/hvmc/internal/hostconfig"
-	"github.com/matfax/hvmc/internal/ledger"
-	"github.com/matfax/hvmc/internal/pki"
+	"github.com/actions-fyi/hvmc/api/v1alpha1"
+	"github.com/actions-fyi/hvmc/internal/agentclient"
+	"github.com/actions-fyi/hvmc/internal/hostconfig"
+	"github.com/actions-fyi/hvmc/internal/ledger"
+	"github.com/actions-fyi/hvmc/internal/pki"
 )
 
 // ComponentsRetry is how soon a HostConfig change is retried while the

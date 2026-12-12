@@ -6,7 +6,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 
-	"github.com/matfax/hvmc/api/v1alpha1"
+	"github.com/actions-fyi/hvmc/api/v1alpha1"
 )
 
 func hostConfig(name string, gen int64, agents int) *v1alpha1.HostConfig {

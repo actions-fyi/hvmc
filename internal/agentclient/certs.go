@@ -5,7 +5,7 @@ import (
 
 	"google.golang.org/grpc"
 
-	agentv1 "github.com/matfax/hvmc/internal/agentapi/hvmc/agent/v1"
+	agentv1 "github.com/actions-fyi/hvmc/internal/agentapi/hvmc/agent/v1"
 )
 
 // Certs is the certificate renewal API every agent serves (DESIGN §4.6).

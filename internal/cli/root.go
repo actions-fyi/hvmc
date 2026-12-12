@@ -16,7 +16,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/matfax/hvmc/internal/version"
+	"github.com/actions-fyi/hvmc/internal/version"
 )
 
 // Exit codes returned by Execute.

@@ -8,8 +8,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/matfax/hvmc/internal/hostconfig"
-	"github.com/matfax/hvmc/internal/ledger"
+	"github.com/actions-fyi/hvmc/internal/hostconfig"
+	"github.com/actions-fyi/hvmc/internal/ledger"
 )
 
 const planLong = `Plan builds the ledger for a HostConfig against in-process fake agents and

@@ -6,7 +6,7 @@ package hvmc.agent.v1;
 
 import "google/protobuf/timestamp.proto";
 
-option go_package = "github.com/matfax/hvmc/internal/agentapi/hvmc/agent/v1;agentv1";
+option go_package = "github.com/actions-fyi/hvmc/internal/agentapi/hvmc/agent/v1;agentv1";
 
 // CertificateService renews an agent's serving certificate over the existing
 // mTLS channel, driven by the coordinator (at 2/3 of the leaf's lifetime):

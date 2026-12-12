@@ -5,7 +5,7 @@ import (
 
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 
-	"github.com/matfax/hvmc/internal/fake"
+	"github.com/actions-fyi/hvmc/internal/fake"
 )
 
 func TestHealth(t *testing.T) {

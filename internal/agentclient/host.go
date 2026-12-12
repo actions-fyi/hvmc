@@ -6,9 +6,9 @@ import (
 
 	"google.golang.org/grpc"
 
-	agentv1 "github.com/matfax/hvmc/internal/agentapi/hvmc/agent/v1"
-	"github.com/matfax/hvmc/internal/ledger"
-	"github.com/matfax/hvmc/internal/policy"
+	agentv1 "github.com/actions-fyi/hvmc/internal/agentapi/hvmc/agent/v1"
+	"github.com/actions-fyi/hvmc/internal/ledger"
+	"github.com/actions-fyi/hvmc/internal/policy"
 )
 
 // Host is the host agent (DESIGN §4.2). Errors are *RPCError (errors.go).

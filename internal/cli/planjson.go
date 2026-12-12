@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/matfax/hvmc/internal/ledger"
+	"github.com/actions-fyi/hvmc/internal/ledger"
 )
 
 // planJSON is the output of `hvmc plan --output json`, a stable format for

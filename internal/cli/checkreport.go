@@ -8,10 +8,10 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"github.com/matfax/hvmc/api/v1alpha1"
-	"github.com/matfax/hvmc/internal/agentclient"
-	"github.com/matfax/hvmc/internal/pki"
-	"github.com/matfax/hvmc/internal/serve"
+	"github.com/actions-fyi/hvmc/api/v1alpha1"
+	"github.com/actions-fyi/hvmc/internal/agentclient"
+	"github.com/actions-fyi/hvmc/internal/pki"
+	"github.com/actions-fyi/hvmc/internal/serve"
 )
 
 // level is the outcome of one check. A report's result is its worst level.

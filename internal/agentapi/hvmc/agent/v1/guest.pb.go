@@ -314,7 +314,7 @@ const file_hvmc_agent_v1_guest_proto_rawDesc = "" +
 	"\n" +
 	"GuestAgent\x12N\n" +
 	"\tGetMemory\x12\x1f.hvmc.agent.v1.GetMemoryRequest\x1a .hvmc.agent.v1.GetMemoryResponse\x12V\n" +
-	"\vWatchMemory\x12!.hvmc.agent.v1.WatchMemoryRequest\x1a\".hvmc.agent.v1.WatchMemoryResponse0\x01B@Z>github.com/matfax/hvmc/internal/agentapi/hvmc/agent/v1;agentv1b\x06proto3"
+	"\vWatchMemory\x12!.hvmc.agent.v1.WatchMemoryRequest\x1a\".hvmc.agent.v1.WatchMemoryResponse0\x01BEZCgithub.com/actions-fyi/hvmc/internal/agentapi/hvmc/agent/v1;agentv1b\x06proto3"
 
 var (
 	file_hvmc_agent_v1_guest_proto_rawDescOnce sync.Once

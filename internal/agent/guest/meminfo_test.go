@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/matfax/hvmc/internal/agent/guest"
+	"github.com/actions-fyi/hvmc/internal/agent/guest"
 )
 
 const meminfoSample = `MemTotal:        8131980 kB

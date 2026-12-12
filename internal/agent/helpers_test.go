@@ -24,7 +24,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 
-	"github.com/matfax/hvmc/internal/fake"
+	"github.com/actions-fyi/hvmc/internal/fake"
 )
 
 // t0 is the start time of every manual clock.

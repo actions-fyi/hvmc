@@ -269,7 +269,7 @@ const file_hvmc_agent_v1_common_proto_rawDesc = "" +
 	"\x0fOperatingSystem\x12 \n" +
 	"\x1cOPERATING_SYSTEM_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16OPERATING_SYSTEM_LINUX\x10\x01\x12\x1c\n" +
-	"\x18OPERATING_SYSTEM_WINDOWS\x10\x02B@Z>github.com/matfax/hvmc/internal/agentapi/hvmc/agent/v1;agentv1b\x06proto3"
+	"\x18OPERATING_SYSTEM_WINDOWS\x10\x02BEZCgithub.com/actions-fyi/hvmc/internal/agentapi/hvmc/agent/v1;agentv1b\x06proto3"
 
 var (
 	file_hvmc_agent_v1_common_proto_rawDescOnce sync.Once

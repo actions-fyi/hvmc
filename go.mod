@@ -1,4 +1,4 @@
-module github.com/matfax/hvmc
+module github.com/actions-fyi/hvmc
 
 go 1.26.0
 

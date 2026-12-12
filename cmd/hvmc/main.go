@@ -7,8 +7,8 @@ import (
 	"io"
 	"os"
 
-	"github.com/matfax/hvmc/internal/cli"
-	hvmcversion "github.com/matfax/hvmc/internal/version"
+	"github.com/actions-fyi/hvmc/internal/cli"
+	hvmcversion "github.com/actions-fyi/hvmc/internal/version"
 )
 
 // version is the release version that the org's release build stamps with

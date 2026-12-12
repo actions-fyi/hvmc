@@ -216,7 +216,7 @@ const file_hvmc_agent_v1_cert_proto_rawDesc = "" +
 	"\tnot_after\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\bnotAfter2\xe7\x01\n" +
 	"\x12CertificateService\x12f\n" +
 	"\x11RotateCertificate\x12'.hvmc.agent.v1.RotateCertificateRequest\x1a(.hvmc.agent.v1.RotateCertificateResponse\x12i\n" +
-	"\x12InstallCertificate\x12(.hvmc.agent.v1.InstallCertificateRequest\x1a).hvmc.agent.v1.InstallCertificateResponseB@Z>github.com/matfax/hvmc/internal/agentapi/hvmc/agent/v1;agentv1b\x06proto3"
+	"\x12InstallCertificate\x12(.hvmc.agent.v1.InstallCertificateRequest\x1a).hvmc.agent.v1.InstallCertificateResponseBEZCgithub.com/actions-fyi/hvmc/internal/agentapi/hvmc/agent/v1;agentv1b\x06proto3"
 
 var (
 	file_hvmc_agent_v1_cert_proto_rawDescOnce sync.Once

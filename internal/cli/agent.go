@@ -13,11 +13,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/matfax/hvmc/internal/agent"
-	"github.com/matfax/hvmc/internal/agent/guest"
-	"github.com/matfax/hvmc/internal/agent/host"
-	"github.com/matfax/hvmc/internal/policy"
-	"github.com/matfax/hvmc/internal/version"
+	"github.com/actions-fyi/hvmc/internal/agent"
+	"github.com/actions-fyi/hvmc/internal/agent/guest"
+	"github.com/actions-fyi/hvmc/internal/agent/host"
+	"github.com/actions-fyi/hvmc/internal/policy"
+	"github.com/actions-fyi/hvmc/internal/version"
 )
 
 // agentServices maps a role to the constructor of its gRPC service: the

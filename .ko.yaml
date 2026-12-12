@@ -10,4 +10,4 @@ builds:
       - -trimpath
     ldflags:
       - -s -w
-      - -X github.com/matfax/hvmc/internal/version.Version={{.Env.VERSION}}
+      - -X github.com/actions-fyi/hvmc/internal/version.Version={{.Env.VERSION}}

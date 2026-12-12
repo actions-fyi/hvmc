@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/matfax/hvmc/api/v1alpha1"
-	"github.com/matfax/hvmc/internal/agentclient"
-	"github.com/matfax/hvmc/internal/fake"
-	"github.com/matfax/hvmc/internal/ledger"
-	"github.com/matfax/hvmc/internal/policy"
+	"github.com/actions-fyi/hvmc/api/v1alpha1"
+	"github.com/actions-fyi/hvmc/internal/agentclient"
+	"github.com/actions-fyi/hvmc/internal/fake"
+	"github.com/actions-fyi/hvmc/internal/ledger"
+	"github.com/actions-fyi/hvmc/internal/policy"
 )
 
 // grant puts a 1Gi lease on vm-a into Granted (no resize needed: vm-a has
