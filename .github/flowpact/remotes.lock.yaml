@@ -245,6 +245,12 @@ remotes:
       labels:
         contents: read
         issues: write
+  actions-fyi/shared-workflows/.github/workflows/_metadata-rerun.yml@v8.1.0:
+    sha: e14f6a7524da3da389e3b9e88035401cbaeb87ea
+    kind: workflow
+    jobPermissions:
+      rerun:
+        actions: write
   actions-fyi/shared-workflows/.github/workflows/_pr-metadata.yml@v8.1.0:
     sha: e14f6a7524da3da389e3b9e88035401cbaeb87ea
     kind: workflow
@@ -304,6 +310,58 @@ remotes:
       fix:
         contents: read
         id-token: write
+  actions-fyi/shared-workflows/.github/workflows/_title-edit.yml@v8.1.0:
+    sha: e14f6a7524da3da389e3b9e88035401cbaeb87ea
+    kind: workflow
+    jobPermissions:
+      relay: {}
+  actions-fyi/shared-workflows/.github/workflows/_title-labels.yml@v8.1.0:
+    sha: e14f6a7524da3da389e3b9e88035401cbaeb87ea
+    kind: workflow
+    inputs:
+      pull-request:
+        type: string
+        default: ''
+      labels:
+        type: string
+        default: ''
+      title:
+        type: string
+        default: ''
+    jobPermissions:
+      labels:
+        issues: write
+        pull-requests: write
+  actions-fyi/shared-workflows/.github/workflows/_title-level.yml@v8.1.0:
+    sha: e14f6a7524da3da389e3b9e88035401cbaeb87ea
+    kind: workflow
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: true
+      PROMPT_GUARD_CLIENT_ID: {}
+      CF_ACCESS_CLIENT_ID: {}
+      CF_ACCESS_CLIENT_SECRET: {}
+    jobPermissions:
+      resolve:
+        actions: read
+        pull-requests: read
+      collect:
+        actions: read
+        pull-requests: read
+      guard:
+        id-token: write
+        issues: write
+        pull-requests: write
+      pick:
+        contents: read
+        pull-requests: read
+      apply:
+        pull-requests: write
+      rerun:
+        actions: write
+      labels:
+        issues: write
+        pull-requests: write
   actions-fyi/shared-workflows/.github/workflows/_triage.yml@v8.1.0:
     sha: e14f6a7524da3da389e3b9e88035401cbaeb87ea
     kind: workflow
@@ -351,6 +409,17 @@ remotes:
         issues: read
       apply:
         issues: write
+  actions-fyi/shared-workflows/.github/workflows/_vulncheck-upload.yml@v8.1.0:
+    sha: e14f6a7524da3da389e3b9e88035401cbaeb87ea
+    kind: workflow
+    jobPermissions:
+      find:
+        actions: read
+        pull-requests: read
+      upload:
+        contents: read
+        actions: read
+        security-events: write
   actions-fyi/shared-workflows/.github/workflows/_zizmor.yml@v8.1.0:
     sha: e14f6a7524da3da389e3b9e88035401cbaeb87ea
     kind: workflow
@@ -363,8 +432,8 @@ remotes:
         security-events: write
         contents: read
         actions: read
-  actions-fyi/sync-workflows/.github/workflows/_workflow-sync-dispatch.yml@v0.8.1:
-    sha: b9ec69399eeb764332253e53488d10e381a0e21f
+  actions-fyi/sync-workflows/.github/workflows/_workflow-sync-dispatch.yml@v0.10.2:
+    sha: fc9f16b9b2e0853a2ec2fb765a8414a90827ad63
     kind: workflow
     inputs:
       event-type:
@@ -372,10 +441,9 @@ remotes:
         default: workflow-sync
     jobPermissions:
       dispatch:
-        contents: read
         id-token: write
-  actions-fyi/sync-workflows/.github/workflows/_workflow-sync.yml@v0.8.1:
-    sha: b9ec69399eeb764332253e53488d10e381a0e21f
+  actions-fyi/sync-workflows/.github/workflows/_workflow-sync.yml@v0.10.2:
+    sha: fc9f16b9b2e0853a2ec2fb765a8414a90827ad63
     kind: workflow
     inputs:
       dry-run:
