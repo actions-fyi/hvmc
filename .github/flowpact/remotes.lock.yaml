@@ -73,6 +73,38 @@ remotes:
         contents: read
         actions: read
         id-token: write
+  actions-fyi/shared-workflows/.github/workflows/_distribute.yml@v8.0.0:
+    sha: eee75f55f6580d63683f86fc297120c2720fc25c
+    kind: workflow
+    inputs:
+      release-workflow:
+        type: string
+        default: actions-fyi/shared-workflows/.github/workflows/_go-release.yml
+      deb-workflow:
+        type: string
+        default: actions-fyi/shared-workflows/.github/workflows/_deb.yml
+    secrets:
+      CF_ACCESS_CLIENT_ID: {}
+      CF_ACCESS_CLIENT_SECRET: {}
+    jobPermissions:
+      verify:
+        contents: read
+        attestations: read
+      image:
+        attestations: read
+        packages: write
+      go-proxy:
+        contents: read
+      apt-index:
+        contents: read
+      sign-inrelease:
+        contents: read
+        id-token: write
+      sign-release:
+        contents: read
+        id-token: write
+      apt-publish:
+        id-token: write
   actions-fyi/shared-workflows/.github/workflows/_explain.yml@v5.8.1:
     sha: 6870d889cb1fae3732dede9997a0b35ba33d7f62
     kind: workflow
@@ -112,6 +144,54 @@ remotes:
         id-token: write
       issue:
         issues: write
+  actions-fyi/shared-workflows/.github/workflows/_go-release.yml@v8.0.0:
+    sha: eee75f55f6580d63683f86fc297120c2720fc25c
+    kind: workflow
+    inputs:
+      commands:
+        type: string
+        default: ''
+      image-package:
+        type: string
+        default: ''
+      dockerhub-username:
+        type: string
+        default: ''
+    secrets:
+      DOCKERHUB_TOKEN: {}
+      CF_ACCESS_CLIENT_ID: {}
+      CF_ACCESS_CLIENT_SECRET: {}
+    jobPermissions:
+      tag:
+        contents: read
+        id-token: write
+      binaries:
+        contents: read
+        id-token: write
+        attestations: write
+      image:
+        contents: read
+        id-token: write
+        attestations: write
+        packages: write
+      deb:
+        contents: read
+        id-token: write
+        attestations: write
+      checksums:
+        contents: read
+        id-token: write
+        attestations: write
+      sign:
+        contents: read
+        id-token: write
+      signature:
+        contents: read
+        id-token: write
+        attestations: write
+      finish:
+        contents: read
+        id-token: write
   actions-fyi/shared-workflows/.github/workflows/_go.yml@v5.8.1:
     sha: 6870d889cb1fae3732dede9997a0b35ba33d7f62
     kind: workflow
