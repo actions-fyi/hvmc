@@ -1,0 +1,49 @@
+name: Upload Vulnerabilities
+# Uploads govulncheck's results of the Go test runs to code scanning, where the vulnerabilities
+# show as alerts on the pull request and in the Security tab. The upload lives in
+# _vulncheck-upload.yml of actions-fyi/shared-workflows; see there. Like every workflow here, it is
+# distributed to the org's repositories, and each of them has it.
+#
+# It needs no opt-in: it runs only after a test run, and uploads only the results that run handed
+# on. _go.yml's vulncheck job hands them on in public repositories, where code scanning is
+# available; a private or internal repository, or one without a Go module, hands on none. Test is
+# the name of the Go template's workflow, on pushes to the default branch, and Test Go the org
+# ruleset workflow, on pull requests.
+#
+# The results are uploaded whether the test run passed or failed: a run that failed because the
+# code calls vulnerable code is the one whose results matter most.
+#
+# The file must keep the name vulncheck.yml: zizmor's dangerous-triggers audit of _zizmor.yml
+# exempts this workflow_run listener by file name. A listener runs from the default branch only,
+# so a pull request that adds or changes it isn't tested by it: the change runs once it's merged.
+on:
+  workflow_run:
+    workflows: ["Test", "Test Go"]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  vulncheck:
+    name: Vulncheck
+    # Not in a fork, nor in a private or internal repository: see above.
+    #
+    # Test isn't only the template's name: a repository's own tests are often called Test too, so
+    # a Test run that didn't call _go.yml of shared-workflows, which holds the vulncheck job, is
+    # skipped here. Test Go is only ever the ruleset's check, so it isn't filtered. This only cuts
+    # noise: _vulncheck-upload.yml still checks every artifact it is handed.
+    if: >-
+      github.repository_owner == 'actions-fyi'
+      && !github.event.repository.private
+      && (
+        github.event.workflow_run.name != 'Test'
+        || contains(join(github.event.workflow_run.referenced_workflows.*.path, ' '), 'actions-fyi/shared-workflows/.github/workflows/_go.yml@')
+      )
+    cache-mode: none
+    # The union of what the jobs of _vulncheck-upload.yml declare; a called job can't get more.
+    permissions:
+      actions: read # List the run's artifacts and download the results
+      contents: read # Let the egress firewall read its policy
+      pull-requests: read # Find the pull request of the run
+      security-events: write # Upload the results to code scanning
+    uses: actions-fyi/shared-workflows/.github/workflows/_vulncheck-upload.yml@v7.0.0
