@@ -7,17 +7,18 @@ name: Release
 # actions-fyi/shared-workflows; see there for the checks, the custom properties and the names.
 #
 # Configured without editing this file, so the copy stays the same in every repository:
-# - The custom properties go-release-platforms and go-release-image, which org owners set.
+# - The custom properties go-release-platforms and go-release-features, which org owners set.
+#   go-release-features selects what a release does beyond the binaries: image, deb, sign, apt.
 # - The repository variables GO_RELEASE_COMMANDS, the packages to ship as binaries, and
 #   GO_RELEASE_IMAGE, the package the image is built from; both optional.
 # - The org's variable DOCKERHUB_USERNAME and secret DOCKERHUB_TOKEN, a read-only Docker Hub token,
 #   with which the image job pulls a base image from Docker Hub; without them, it pulls anonymously.
-# - The custom property go-release-sign, which org owners set: true signs the release's checksums
-#   with the org's release key in OpenBao. The repository then also needs a release environment
-#   that admits only v* tags. The org's secrets CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET,
-#   the Cloudflare Access service token in front of OpenBao, are passed for it.
-# - The custom property go-release-deb, which org owners set: true also packages the linux binaries
-#   as .deb, configured by the repository's packaging/nfpm.yaml.
+# - sign in go-release-features signs the release's checksums with the org's release key in
+#   OpenBao. The repository then also needs a release environment that admits only v* tags and has
+#   required reviewers. The org's secrets CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET, the
+#   Cloudflare Access service token in front of OpenBao, are passed for it.
+# - deb in go-release-features also packages the linux binaries as .deb, configured by the
+#   repository's packaging/nfpm.yaml.
 #
 # The repository also needs immutable releases, and a tag ruleset on v* that lets only release
 # managers create tags and allows no updates or deletions: the jobs build and sign whatever the tag
