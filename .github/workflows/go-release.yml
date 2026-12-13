@@ -43,7 +43,7 @@ jobs:
       id-token: write # Exchange for the Octo STS token that writes the draft; sign the attestations
       attestations: write # Store the attestations
       packages: write # Push the image to the GitHub Container Registry
-    uses: actions-fyi/shared-workflows/.github/workflows/_go-release.yml@v10.0.1
+    uses: actions-fyi/shared-workflows/.github/workflows/_go-release.yml@v10.0.2
     with:
       commands: ${{ vars.GO_RELEASE_COMMANDS }}
       image-package: ${{ vars.GO_RELEASE_IMAGE }}
