@@ -11,9 +11,10 @@
 
   The service starts after every install. Until `hvmc agent enroll` has run
   it finds no agent.yaml and stops cleanly. A major upgrade replaces the
-  service with the new binary and keeps the enrollment; uninstalling runs
-  `hvmc.exe agent unenroll --keep-state` first, which removes the firewall
-  rules and the Hyper-V Administrators membership that enroll added.
+  service with the new binary and keeps the enrollment; uninstalling first
+  runs `hvmc.exe agent unenroll` keeping the state, which removes the
+  firewall rules and the Hyper-V Administrators membership that enroll
+  added.
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
   <Package Name="hvmc" Manufacturer="actions-fyi" Version="$(var.ProductVersion)"
