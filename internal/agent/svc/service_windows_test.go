@@ -72,7 +72,7 @@ func TestServiceRoundTrip(t *testing.T) {
 	checkStoppedCleanly(t)
 
 	// The running service checks its certificate against the real time.
-	ep := newEnrollEndpoint(t, agent.SystemClock(), 9443, 9090)
+	ep := newEnrollEndpoint(t, agent.SystemClock(), 9090)
 	r.enroll(EnrollOptions{
 		Role: agent.RoleHost, Agent: "hyperv-1", Enroll: ep.URL, Token: testToken, CASHA256: ep.Fingerprint,
 		RootCAs: ep.CA.Pool(), Paths: paths, Defaults: paths, Clock: agent.SystemClock(),

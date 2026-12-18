@@ -38,16 +38,20 @@ func Unenroll(ctx context.Context, p Platform, o UnenrollOptions) error {
 		return err
 	}
 	out := &printer{w: o.Out}
+	l := p.Describe()
 	steps := []step{
 		{"Stopped the service", func() error { return stopIfRunning(ctx, p) }},
-		{"Removed " + ServiceAccount + " from Hyper-V Administrators", p.RemoveHyperVAdmin},
-		{"Removed the firewall rules (group " + FirewallGroup + ")", p.RemoveFirewallRules},
+		{l.RemoveHyperVAdmin, p.RemoveHyperVAdmin},
+		{l.RemoveFirewallRules, p.RemoveFirewallRules},
 	}
 	if !o.KeepState {
 		steps = append(steps, step{"Removed the configuration and state in " + o.Paths.State, func() error { return removeState(o.Paths) }})
 	}
 	var errs []error
 	for _, s := range steps {
+		if s.what == "" {
+			continue
+		}
 		if err := s.do(); err != nil {
 			errs = append(errs, err)
 			out.f("Failed: %s: %v\n", strings.ToLower(s.what[:1])+s.what[1:], err)
@@ -132,8 +136,21 @@ func ownFile(file string, names []string) bool {
 const logFile = "agent.log"
 
 // removeEmptyDir removes dir if it is empty; a directory that still holds
-// files is an error that names it, a missing one is not.
+// files is an error that names it, a missing one is not. A symbolic link
+// to a directory is removed with the directory it points to: systemd's
+// DynamicUser= keeps the state in /var/lib/private/hvmc and links
+// /var/lib/hvmc to it.
 func removeEmptyDir(dir string) error {
+	if fi, err := os.Lstat(dir); err == nil && fi.Mode()&fs.ModeSymlink != 0 {
+		target, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			return err
+		}
+		if err := removeEmptyDir(target); err != nil {
+			return err
+		}
+		return os.Remove(dir)
+	}
 	entries, err := os.ReadDir(dir)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):

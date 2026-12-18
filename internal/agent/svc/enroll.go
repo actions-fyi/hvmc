@@ -100,6 +100,9 @@ func Enroll(ctx context.Context, p Platform, o EnrollOptions) error {
 	if !pl.service {
 		return out.err
 	}
+	if err := p.HandOverState(o.Paths); err != nil {
+		return fmt.Errorf("hand the state in %s to the service: %w", o.Paths.State, err)
+	}
 	if pl.role == agent.RoleHost {
 		if err := confirmPolicy(ctx, o, out); err != nil {
 			return err
@@ -384,12 +387,16 @@ func configureMachine(p Platform, pl plan, cfg agent.Config, out *printer) error
 	if err != nil {
 		return err
 	}
+	l := p.Describe()
 	var steps []step
 	if pl.role == agent.RoleHost {
-		steps = append(steps, step{"Added " + ServiceAccount + " to Hyper-V Administrators (" + HyperVAdminsSID + ")", p.AddHyperVAdmin})
+		steps = append(steps, step{l.AddHyperVAdmin, p.AddHyperVAdmin})
 	}
-	steps = append(steps, step{firewallSummary(rules), func() error { return p.SetFirewallRules(rules) }})
+	steps = append(steps, step{firewallSummary(rules, l.Firewall), func() error { return p.SetFirewallRules(rules) }})
 	for _, s := range steps {
+		if s.what == "" {
+			continue
+		}
 		if err := s.do(); err != nil {
 			return err
 		}
@@ -404,7 +411,7 @@ type step struct {
 	do   func() error
 }
 
-func firewallSummary(rules []FirewallRule) string {
+func firewallSummary(rules []FirewallRule, where string) string {
 	parts := make([]string, 0, len(rules))
 	for _, r := range rules {
 		parts = append(parts, fmt.Sprintf("TCP %d", r.Port))
@@ -413,7 +420,7 @@ func firewallSummary(rules []FirewallRule) string {
 	if len(rules) > 0 && len(rules[0].RemoteAddresses) > 0 {
 		from = strings.Join(rules[0].RemoteAddresses, ", ")
 	}
-	return "Allowed inbound " + strings.Join(parts, " and ") + " from " + from + " in the firewall"
+	return "Allowed inbound " + strings.Join(parts, " and ") + " from " + from + " " + where
 }
 
 // waitReady waits until the agent's /readyz reports ready and prints the
@@ -431,7 +438,7 @@ func waitReady(ctx context.Context, p Platform, o EnrollOptions, cfg agent.Confi
 			return false, err
 		}
 		if state == Stopped {
-			return false, fmt.Errorf("service %s stopped while starting (see the Event Log, source %s)", ServiceName, agent.EventSource)
+			return false, fmt.Errorf("service %s stopped while starting (see %s)", ServiceName, p.Describe().Logs)
 		}
 		report, ready, err := readiness(ctx, o.HTTP, url)
 		if err != nil {

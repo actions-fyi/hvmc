@@ -48,11 +48,11 @@ func testPolicy() policy.Policy {
 
 // enrollEndpoint serves /v1/enroll like the coordinator's handler for one
 // agent with a single-use token: it signs the CSR with a test CA on clk and
-// returns the given ports and, for a host, testPolicy. Its TLS certificate
-// is from the same CA, which the tests trust as RootCAs. Unit tests pass
-// caClock (certificates valid from t0); the service round trip passes the
-// system clock, because the installed agent checks its certificate
-// against the real time.
+// returns port 9443, the given health port and, for a host, testPolicy. Its
+// TLS certificate is from the same CA, which the tests trust as RootCAs.
+// Unit tests pass caClock (certificates valid from t0); the service round
+// trip passes the system clock, because the installed agent checks its
+// certificate against the real time.
 type enrollEndpoint struct {
 	URL         string
 	Fingerprint string
@@ -60,7 +60,7 @@ type enrollEndpoint struct {
 	used        atomic.Int32
 }
 
-func newEnrollEndpoint(t *testing.T, clk pki.Clock, port, healthPort int) *enrollEndpoint {
+func newEnrollEndpoint(t *testing.T, clk pki.Clock, healthPort int) *enrollEndpoint {
 	t.Helper()
 	ca, err := pki.GenerateCA(pki.WithClock(clk))
 	if err != nil {
@@ -84,7 +84,7 @@ func newEnrollEndpoint(t *testing.T, clk pki.Clock, port, healthPort int) *enrol
 		resp := pki.EnrollResponse{
 			Certificate:   string(pki.EncodeCertificatePEM(leaf)),
 			CACertificate: string(ca.CertPEM()),
-			Settings:      pki.AgentSettings{Port: int32(port), HealthPort: int32(healthPort)},
+			Settings:      pki.AgentSettings{Port: 9443, HealthPort: int32(healthPort)},
 		}
 		if req.Role == string(agent.RoleHost) {
 			resp.Policy = string(testPolicy().Canonical())
@@ -139,6 +139,8 @@ type fakePlatform struct {
 	pwshErr error
 	// stopOnStart makes the started service stop at once (a crash).
 	stopOnStart bool
+	// labels replaces the Windows labels.
+	labels *Labels
 
 	rules []FirewallRule
 }
@@ -173,6 +175,15 @@ func (f *fakePlatform) setState(s State) {
 }
 
 func (f *fakePlatform) CheckPrivileges() error { return f.privErr }
+
+func (f *fakePlatform) Describe() Labels {
+	if f.labels != nil {
+		return *f.labels
+	}
+	return windowsLabels()
+}
+
+func (f *fakePlatform) HandOverState(agent.Paths) error { return f.call("HandOverState") }
 
 func (f *fakePlatform) FindPwsh() (string, error) {
 	if f.pwshErr != nil {

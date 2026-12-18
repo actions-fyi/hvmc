@@ -45,7 +45,7 @@ func TestFirewallRules(t *testing.T) {
 	if len(rules) != 2 || rules[0].Port != 9443 || rules[1].Port != 9090 || len(rules[1].RemoteAddresses) != 4 {
 		t.Errorf("rules %+v", rules)
 	}
-	if got := firewallSummary(rules); !strings.Contains(got, "TCP 9443 and TCP 9090 from 192.0.2.10, 198.51.100.0/24") {
+	if got := firewallSummary(rules, "in ufw"); !strings.Contains(got, "TCP 9443 and TCP 9090 from 192.0.2.10, 198.51.100.0/24") || !strings.HasSuffix(got, " in ufw") {
 		t.Errorf("summary %q", got)
 	}
 	for _, bad := range []string{"LocalSubnet", "any", "192.0.2.1; Remove-Item", "203.0.113.9-203.0.113.1", "192.0.2.1-2001:db8::1", "fe80::1%eth0", "fe80::1%eth0-fe80::9", ""} {

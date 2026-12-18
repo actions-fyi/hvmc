@@ -36,6 +36,9 @@ type winPlatform struct {
 	clk agent.Clock
 }
 
+// caseInsensitivePaths is true: Windows compares paths case-insensitively.
+const caseInsensitivePaths = true
+
 // NewPlatform returns the platform's service integration.
 func NewPlatform(clk agent.Clock) (Platform, error) {
 	if clk == nil {
@@ -52,6 +55,13 @@ func (*winPlatform) CheckPrivileges() error {
 }
 
 func (*winPlatform) FindPwsh() (string, error) { return host.FindPwsh() }
+
+// Describe names the Windows service's steps.
+func (*winPlatform) Describe() Labels { return windowsLabels() }
+
+// HandOverState does nothing: the state directory's ACL already gives the
+// service account access (internal/fileacl).
+func (*winPlatform) HandOverState(agent.Paths) error { return nil }
 
 // BinaryPath is %ProgramFiles%\hvmc\hvmc.exe, where the MSI installs it.
 func (*winPlatform) BinaryPath() string {
