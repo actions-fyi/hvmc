@@ -18,10 +18,11 @@ The coordinator applies HostConfig "default" from ConfigMap hvmc-hostconfig
 
    kubectl -n hvmc exec deploy/hvmc-coordinator -- hvmc ca export
 
-3. Agents. Run each install command as Administrator (Windows) or root (Linux)
-   on the machine named in its heading. Replace <token> with the output of the
-   kubectl line (bootstrap tokens are single-use, valid 24 h and re-created
-   until the agent has enrolled) and <fingerprint> with the fingerprint from 2.
+3. Agents. On the machine named in each heading, as Administrator (Windows) or
+   root (Linux), install the hvmc package and enroll the agent. Replace <token>
+   with the output of the kubectl line (bootstrap tokens are single-use, valid
+   24 h and re-created until the agent has enrolled) and <fingerprint> with the
+   fingerprint from 2.
 
    No agents are declared yet: add the host agent to hostConfig.agents and
    the managed VMs to hostConfig.vms, then run helm upgrade.
