@@ -1,0 +1,51 @@
+name: Test
+# The agent's systemd round trip (DESIGN §4.5, §12): builds the hvmc Debian
+# package from packaging/nfpm.yaml and installs, enrolls, upgrades, removes
+# and purges it on the runner. It needs root and systemd as PID 1, which the
+# organization's Test Go workflow (task ci, go.yml) does not give a test.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: systemd-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  systemd:
+    name: systemd
+    runs-on: ubuntu-24.04-firewall
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/nfpm/go.sum
+      - name: Build the packages
+        # A test build of the binary (servicetesthooks: its hooks hang the
+        # main loop or hold back READY=1 when the test's drop-in asks for
+        # it), packaged as two versions so the round trip can upgrade.
+        run: |
+          export ARCH=amd64 BUILD_DIR="$RUNNER_TEMP/build"
+          mkdir -p "$BUILD_DIR"
+          go build -tags servicetesthooks -o "$BUILD_DIR/hvmc" ./cmd/hvmc
+          for VERSION in 0.0.1 0.0.2; do
+            export VERSION
+            go tool -modfile=tools/nfpm/go.mod nfpm package --config packaging/nfpm.yaml --packager deb --target "$RUNNER_TEMP/hvmc_$VERSION.deb"
+          done
+          go test -c -tags servicetest -o "$RUNNER_TEMP/svc.test" ./internal/agent/svc/
+      - name: Service round trip (installs the package, enrolls, upgrades, removes and purges it)
+        # Built only with the servicetest tag, so a plain `go test ./...`
+        # never installs a package.
+        run: |
+          sudo env HVMC_SERVICETEST_DEB="$RUNNER_TEMP/hvmc_0.0.1.deb" HVMC_SERVICETEST_DEB_UPGRADE="$RUNNER_TEMP/hvmc_0.0.2.deb" \
+            "$RUNNER_TEMP/svc.test" -test.run '^TestServiceRoundTrip$' -test.count=1 -test.v -test.timeout 15m

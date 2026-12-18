@@ -1,0 +1,14 @@
+#!/bin/sh
+# hvmc postinst: register hvmc-agent.service and (re)start an enrolled
+# agent on the new binary. Before `hvmc agent enroll` the unit's
+# ConditionPathExists= keeps it inactive.
+set -e
+if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
+	systemctl daemon-reload
+	systemctl enable hvmc-agent.service
+	if [ -e /etc/hvmc/agent.yaml ]; then
+		systemctl restart hvmc-agent.service ||
+			echo "hvmc: hvmc-agent.service did not start; see journalctl -u hvmc-agent" >&2
+	fi
+fi
+exit 0

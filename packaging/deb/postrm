@@ -1,0 +1,17 @@
+#!/bin/sh
+# hvmc postrm: forget the unit; a purge also deletes the enrollment, keys
+# and state (DynamicUser= keeps them in /var/lib/private/hvmc).
+set -e
+case "$1" in
+remove | purge)
+	if [ -d /run/systemd/system ]; then
+		systemctl daemon-reload || true
+	fi
+	;;
+esac
+if [ "$1" = purge ]; then
+	rm -rf /var/lib/private/hvmc /var/lib/hvmc
+	rm -f /etc/hvmc/agent.yaml
+	rmdir /etc/hvmc 2>/dev/null || true
+fi
+exit 0

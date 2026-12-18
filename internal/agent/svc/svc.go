@@ -1,13 +1,14 @@
 // Package svc integrates the hvmc agent with the service the hvmc package
 // installs (DESIGN §4.5, §4.8): `hvmc agent enroll`, `unenroll` and
 // `status`, and running `hvmc agent run` under the Windows Service Control
-// Manager. The package (the MSI) installs the binary and registers the
-// service; the agent never installs itself.
+// Manager or systemd. The package (the MSI, the Debian package) installs
+// the binary and registers the service; the agent never installs itself.
 //
 // The orchestration (argument checks, the order of the steps, the policy
 // confirmation and status output) is portable and drives a [Platform],
-// which does the machine-specific work. Only Windows has a Platform so far
-// ([NewPlatform]); the systemd integration is separate work.
+// which does the machine-specific work and names its steps ([Labels]).
+// [NewPlatform] returns the Windows service integration or the systemd one
+// (Linux); elsewhere there is none.
 package svc
 
 import (
@@ -98,10 +99,37 @@ type FirewallRule struct {
 	RemoteAddresses []string `json:"remoteAddresses,omitempty"`
 }
 
+// Labels name a platform's steps in the output of enroll and unenroll.
+// An empty step label skips the step, so its platform method is not called
+// (Linux has no Hyper-V Administrators); Firewall only ends the summary of
+// the firewall step, which always runs.
+type Labels struct {
+	// AddHyperVAdmin and RemoveHyperVAdmin are the host's group membership.
+	AddHyperVAdmin, RemoveHyperVAdmin string
+	// Firewall ends the summary of the rules enroll writes ("in the
+	// firewall"); RemoveFirewallRules is unenroll's step.
+	Firewall, RemoveFirewallRules string
+	// Logs is where the service's log is, for a start that fails.
+	Logs string
+}
+
+// windowsLabels are the Windows service's steps.
+func windowsLabels() Labels {
+	return Labels{
+		AddHyperVAdmin:      "Added " + ServiceAccount + " to Hyper-V Administrators (" + HyperVAdminsSID + ")",
+		RemoveHyperVAdmin:   "Removed " + ServiceAccount + " from Hyper-V Administrators",
+		Firewall:            "in the firewall",
+		RemoveFirewallRules: "Removed the firewall rules (group " + FirewallGroup + ")",
+		Logs:                "the Event Log, source " + agent.EventSource,
+	}
+}
+
 // Platform does the machine-specific work of enroll, unenroll and status.
 // Every method is idempotent: it succeeds when the machine is already in
 // the requested state.
 type Platform interface {
+	// Describe names the platform's steps.
+	Describe() Labels
 	// CheckPrivileges fails unless the process may control services.
 	CheckPrivileges() error
 	// FindPwsh returns PowerShell 7's absolute path (host prerequisite).
@@ -121,6 +149,10 @@ type Platform interface {
 	// them.
 	SetFirewallRules(rules []FirewallRule) error
 	RemoveFirewallRules() error
+	// HandOverState gives the files enroll wrote in the state directory to
+	// the service's account, where the platform needs it (systemd's
+	// DynamicUser=).
+	HandOverState(paths agent.Paths) error
 }
 
 // ErrUnsupported is returned by NewPlatform where no service integration
@@ -143,9 +175,14 @@ func serviceSpec(binary string, hyperV bool) ServiceSpec {
 	}
 }
 
-// samePath compares paths as Windows does: cleaned and case-insensitive.
+// samePath compares cleaned paths as the platform does: case-insensitive
+// on Windows ([caseInsensitivePaths]), exactly elsewhere.
 func samePath(a, b string) bool {
-	return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
+	a, b = filepath.Clean(a), filepath.Clean(b)
+	if caseInsensitivePaths {
+		return strings.EqualFold(a, b)
+	}
+	return a == b
 }
 
 // firewallRules returns the rules for the gRPC and health ports of c,

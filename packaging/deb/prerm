@@ -1,0 +1,13 @@
+#!/bin/sh
+# hvmc prerm: on removal stop the agent and remove its ufw rules while the
+# binary is still there; the enrollment and state stay until purge. An
+# upgrade leaves the agent running for postinst to restart.
+set -e
+if [ "$1" = remove ]; then
+	/usr/bin/hvmc agent unenroll --keep-state ||
+		echo "hvmc: unenroll incomplete; see above" >&2
+	if [ -d /run/systemd/system ]; then
+		systemctl disable hvmc-agent.service || true
+	fi
+fi
+exit 0

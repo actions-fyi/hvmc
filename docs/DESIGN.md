@@ -117,7 +117,7 @@ Anything not listed here needs a reason in the PR that adds it. Prefer the stand
 | Purpose | Library |
 |---|---|
 | Readiness and watchdog (`READY=1`, `WATCHDOG=1`) | `github.com/coreos/go-systemd/v22/daemon` |
-| Unit install, enable, start, daemon-reload | `github.com/coreos/go-systemd/v22/dbus` (typed errors instead of parsing `systemctl` output) |
+| Unit state, start, stop | `github.com/coreos/go-systemd/v22/dbus` (typed errors instead of parsing `systemctl` output) |
 | `/proc/meminfo` | stdlib parsing (two fields) |
 | `ufw` rules (only if active) | `os/exec` |
 | Logging | stdlib `log/slog` to stderr (captured by journald) |
@@ -308,9 +308,12 @@ Windows (the Hyper-V host and Windows guests):
 - Implements SCM stop/shutdown/preshutdown cleanly (drains in-flight requests up to 20 s) via `golang.org/x/sys/windows/svc`; reports `SERVICE_RUNNING` only once the agent listens. Under SCM the agent logs to the Event Log and the log file only.
 
 Linux (systemd-based distributions; CI tests on Ubuntu LTS):
-- Binary `/usr/local/bin/hvmc`, config `/etc/hvmc/agent.yaml`, keys in `/var/lib/hvmc/` (`ConfigurationDirectory=`, `StateDirectory=`).
-- Unit `/etc/systemd/system/hvmc-agent.service`: `Type=notify` (READY=1 after readiness checks pass), `WatchdogSec=30s` (WATCHDOG=1 from the main loop), `Restart=on-failure`, `RestartSec=5s`, `DynamicUser=yes`, `CapabilityBoundingSet=` (empty), `NoNewPrivileges=yes`, `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp=yes`, `PrivateDevices=yes`, `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX`, `SystemCallFilter=@system-service`, `MemoryDenyWriteExecute=yes`; `systemctl enable --now`.
-- Logs to journald (`journalctl -u hvmc-agent`). If `ufw` is active, adds allow rules for the two ports; otherwise touches no firewall.
+- The Debian package (`packaging/nfpm.yaml`, built with nfpm and served by the organization's apt repository) installs `/usr/bin/hvmc` and the unit `/usr/lib/systemd/system/hvmc-agent.service` (`packaging/deb`). Its `postinst` reloads systemd, enables the unit and restarts it, so an upgrade restarts an enrolled agent on the new binary; `ConditionPathExists=/etc/hvmc/agent.yaml` keeps the unit inactive until `enroll` has run. Removing the package runs `unenroll --keep-state` and disables the unit; purging it also deletes `agent.yaml` and the state. Changes to the unit belong in a drop-in (`systemctl edit hvmc-agent`).
+- Config `/etc/hvmc/agent.yaml` (root's, `0644` in a `0755` directory: the service user only reads it, and it holds no secret), keys in `/var/lib/hvmc/` (`ConfigurationDirectory=`, `StateDirectory=`, mode `0700`).
+- Unit: `Type=notify` (READY=1 after readiness checks pass), `WatchdogSec=30s` (WATCHDOG=1 from the main loop), `Restart=on-failure`, `RestartSec=5s`, `TimeoutStopSec=30s` (the drain plus a margin), `DynamicUser=yes`, `CapabilityBoundingSet=` (empty), `NoNewPrivileges=yes`, `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp=yes`, `PrivateDevices=yes`, `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX`, `SystemCallFilter=@system-service`, `MemoryDenyWriteExecute=yes`.
+- With `DynamicUser=yes` systemd keeps the state in `/var/lib/private/hvmc` (`/var/lib/hvmc` links to it) and hands the directory to the service user at the first start. Files `enroll` writes later as root are handed over by `enroll` itself, before it starts the service.
+- The host role runs on Windows only: `enroll --role host` is refused on Linux before anything changes.
+- Logs to journald (`journalctl -u hvmc-agent`). If `ufw` is active, `enroll` adds allow rules for the two ports (comment `hvmc-agent`, so a later `enroll` replaces them and `unenroll` removes them); otherwise it touches no firewall.
 - Stops cleanly on SIGTERM (same 20 s drain).
 
 ### 4.6 Identity: internal CA, enrollment, rotation
@@ -581,7 +584,7 @@ Workflows are named for their activity (Test, Build, Validate) and their jobs fo
 - Build / Agents (`agents.yml`) on PR/push: `task build build-agent-linux build-agent-windows` (incl. the `GOOS=windows` agent).
 - Build / Image (`image.yml`) on PR/push: `ko build --push=false` (linux/amd64).
 - Validate / Proto (`proto.yml`) on PR: `buf breaking` against the default branch.
-- Linux agent service (real systemd, as root): install/upgrade/uninstall round-trip, `Type=notify` readiness, watchdog restart of a deliberately hung agent.
+- Test / systemd (`systemd.yml`) on PR/push: the Debian package round trip on real systemd, as root (install, enroll, `Type=notify` readiness, watchdog restart of a deliberately hung agent, enroll again, upgrade, remove, purge).
 - `release.yaml` on tag `v*` (set up for the first release): `ko build --platform=linux/amd64` → Docker Hub, agent archives (`linux_amd64.tar.gz`, `windows_amd64.zip`) + checksums, cosign keyless signing of the image and the archives, GitHub Release with GitHub's auto-generated notes.
 - **DEFERRED**: Helm release workflow (`helm package --version ${TAG#v} --app-version ${TAG#v}`, `helm push` to `oci://ghcr.io/matfax/charts`, chart signing) and the changelog tool choice.
 - Renovate (`renovate.json`, extending the organization's preset `github>actions-fyi/.github`) for Go modules, the chart-testing Python requirements (`pip-compile` manager: `requirements.in` → hash-pinned `requirements.txt`), Actions and the Taskfile's annotated versions; the Kubernetes modules and kubectl update together in one `kubernetes` group; Actions are pinned by `.github/workflows/actions.lock`. No Dependabot version updates.
@@ -589,7 +592,7 @@ Workflows are named for their activity (Test, Build, Validate) and their jobs fo
 ## 13. Milestones (each ends green in CI and tagged)
 
 1. **v0.1.0 foundation**: repo, CRDs with validation, ledger with queue and property tests, proto definitions, host policy package, fake agents, `hvmc plan`, CI on Linux and Windows.
-2. **v0.2.0 agents**: host and guest agents with self-install/upgrade/uninstall (Windows service, systemd), internal CA, enrollment and rotation, health mechanism, agent service entries, coordinator process with leader label and HostConfig status, chart base with enrollment exposure, `hvmc check`.
+2. **v0.2.0 agents**: host and guest agents as packaged services (MSI for the Windows service, Debian package for systemd) set up by `hvmc agent enroll`, internal CA, enrollment and rotation, health mechanism, agent service entries, coordinator process with leader label and HostConfig status, chart base with enrollment exposure, `hvmc check`.
 3. **v0.3.0 grants and scheduling**: lease store and MemoryLease controller, grant executor (grow, shrink, dispatcher), admission webhook, extender, `hvmc-scheduler` in the chart, kind e2e.
 4. **v0.4.0 dashboard and active tests**: dashboard with scheduling and health monitors, trusted-proxy auth, `TestRun`/`TestSchedule`, the `agents`, `scheduling`, `requeue` and `probe-resize` tests, `hvmc test`, diagnostics export.
 5. **v0.5.0 facade**: `/v1/leases`, token auth, TTL/heartbeat, Ingress paths, Go and PowerShell clients, `facade` test.

@@ -10,9 +10,9 @@
 # that mode the workflow does not lint, and it fails when a tracked file
 # changed, which catches generated code that was not committed. Other checks
 # have workflows of their own in .github/workflows: Test / Windows
-# (windows.yml), Test / Chart (chart.yml: ct lint, ct install), Build / Agents
-# (agents.yml), Build / Image (image.yml) and Validate / Proto (proto.yml:
-# buf breaking).
+# (windows.yml), Test / systemd (systemd.yml: the Debian package round trip),
+# Test / Chart (chart.yml: ct lint, ct install), Build / Agents (agents.yml),
+# Build / Image (image.yml) and Validate / Proto (proto.yml: buf breaking).
 version: "3"
 
 set: [errexit, pipefail]
@@ -363,6 +363,7 @@ tasks:
     cmds:
       - go mod tidy
       - cd tools && go mod tidy
+      - cd tools/nfpm && go mod tidy
       - '{{.TOOL}} golangci-lint run --fix ./...'
       - '{{.TOOL}} golangci-lint fmt ./...'
       - task: generate

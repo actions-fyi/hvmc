@@ -32,7 +32,7 @@ func newEnrollEnv(t *testing.T, readyStatus int) *enrollEnv {
 	readyz := newReadyzServer(t, readyStatus)
 	dir := t.TempDir()
 	return &enrollEnv{
-		t: t, enroll: newEnrollEndpoint(t, caClock{}, 9443, readyz.port), readyz: readyz,
+		t: t, enroll: newEnrollEndpoint(t, caClock{}, readyz.port), readyz: readyz,
 		paths: agent.Paths{Config: filepath.Join(dir, "etc", "agent.yaml"), State: filepath.Join(dir, "state")},
 		out:   &strings.Builder{},
 	}
@@ -74,7 +74,7 @@ func TestEnrollHost(t *testing.T) {
 	if err := Enroll(testCtx(t), p, e.options(agent.RoleHost, "y\n")); err != nil {
 		t.Fatalf("Enroll: %v\n%s", err, e.out)
 	}
-	checkCalls(t, p, "AddHyperVAdmin", "SetFirewallRules", "StartService")
+	checkCalls(t, p, "HandOverState", "AddHyperVAdmin", "SetFirewallRules", "StartService")
 	wantRules := []FirewallRule{
 		{Name: "hvmc-agent-grpc", DisplayName: "hvmc agent (gRPC, mTLS)", Port: 9443},
 		{Name: "hvmc-agent-health", DisplayName: "hvmc agent (health and metrics)", Port: e.readyz.port},
@@ -103,7 +103,7 @@ func TestEnrollGuest(t *testing.T) {
 	if err := Enroll(testCtx(t), p, e.options(agent.RoleGuest, "")); err != nil {
 		t.Fatalf("Enroll: %v\n%s", err, e.out)
 	}
-	checkCalls(t, p, "SetFirewallRules", "StartService")
+	checkCalls(t, p, "HandOverState", "SetFirewallRules", "StartService")
 	if _, err := os.Stat(e.paths.PendingPolicy()); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("guest pending policy: %v", err)
 	}
@@ -127,7 +127,7 @@ func TestEnrollAgain(t *testing.T) {
 	if err := Enroll(testCtx(t), p, e.again("")); err != nil {
 		t.Fatalf("again: %v\n%s", err, e.out)
 	}
-	checkCalls(t, p, "StopService", "AddHyperVAdmin", "SetFirewallRules", "StartService")
+	checkCalls(t, p, "StopService", "HandOverState", "AddHyperVAdmin", "SetFirewallRules", "StartService")
 	if after, _ := os.ReadFile(e.paths.Serving()); string(after) != string(serving) {
 		t.Error("enrolling again without flags replaced the serving pair")
 	}
@@ -147,8 +147,9 @@ func TestEnrollPolicyDeclined(t *testing.T) {
 		if !errors.Is(err, ErrPolicyDeclined) || !strings.Contains(err.Error(), "hvmc agent enroll") {
 			t.Fatalf("answer %q: %v, want ErrPolicyDeclined", answer, err)
 		}
-		if calls := p.recorded(); len(calls) != 0 {
-			t.Errorf("answer %q: the machine was changed: %v", answer, calls)
+		// The enrollment's files only: no group, firewall or start.
+		if diff := cmp.Diff([]string{"HandOverState"}, p.recorded()); diff != "" {
+			t.Errorf("answer %q: calls (-want +got):\n%s", answer, diff)
 		}
 		store := e.policyStore()
 		if _, pending := store.Pending(); !pending || len(store.Active().VMs) != 0 {
@@ -317,7 +318,7 @@ func TestEnrollStepFails(t *testing.T) {
 	if err := Enroll(testCtx(t), p, e.options(agent.RoleGuest, "")); !errors.Is(err, boom) {
 		t.Fatalf("Enroll: %v", err)
 	}
-	checkCalls(t, p, "SetFirewallRules")
+	checkCalls(t, p, "HandOverState", "SetFirewallRules")
 }
 
 // TestEnrollRefusesBrokenEnrollment: without the flags, part of an
@@ -334,7 +335,7 @@ func TestEnrollRefusesBrokenEnrollment(t *testing.T) {
 			return errors.Join(os.Remove(p.Serving()), os.Remove(p.CA()))
 		}},
 		{"foreign CA", func(p agent.Paths) error {
-			other := newEnrollEndpoint(t, caClock{}, 9443, 9090)
+			other := newEnrollEndpoint(t, caClock{}, 9090)
 			return os.WriteFile(p.CA(), other.CA.CertPEM(), 0o600)
 		}},
 	} {

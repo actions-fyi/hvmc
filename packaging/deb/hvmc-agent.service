@@ -1,0 +1,34 @@
+# Installed by the hvmc Debian package; `hvmc agent enroll` sets the agent
+# up and starts it. Change it with `systemctl edit hvmc-agent`: the next
+# upgrade replaces this file.
+[Unit]
+Description=Hyper-V Memory Coordinator Agent
+After=network-online.target
+Wants=network-online.target
+# Not enrolled yet: the unit stays inactive instead of failing.
+ConditionPathExists=/etc/hvmc/agent.yaml
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=/usr/bin/hvmc agent run
+WatchdogSec=30s
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+DynamicUser=yes
+ConfigurationDirectory=hvmc
+StateDirectory=hvmc
+StateDirectoryMode=0700
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallFilter=@system-service
+MemoryDenyWriteExecute=yes
+
+[Install]
+WantedBy=multi-user.target

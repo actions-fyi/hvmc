@@ -12,15 +12,17 @@ import (
 )
 
 const agentEnrollLong = `Enroll the agent with the coordinator's CA and start the service the hvmc
-package installed (DESIGN §4.5, §4.6), run as Administrator.
+package installed (DESIGN §4.5, §4.6), run as Administrator (Windows) or root
+(Linux).
 
 It generates the agent's key, sends a CSR with the single-use bootstrap token
 to the enrollment URL and stores the certificate, the pinned CA and the
 agent's settings. Where the package's service is installed, it then shows a
 host's proposed write policy and activates it after confirmation, adds a
-host's service account to Hyper-V Administrators, writes the firewall rules,
-starts the service and waits until the agent reports ready. The host role
-requires PowerShell 7; without it nothing is changed.
+host's service account to Hyper-V Administrators, writes the firewall rules
+(on Linux in ufw, while ufw is active), starts the service and waits until
+the agent reports ready. The host role runs on Windows only and requires
+PowerShell 7; without it nothing is changed.
 
 Without the enrollment flags it keeps the machine's enrollment and sets the
 machine up again. Where the service is not installed, or --config or
@@ -82,11 +84,11 @@ func newAgentUnenrollCommand(e env) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "unenroll",
 		Short: "Stop the agent and remove its enrollment and machine setup",
-		Long: "Stop the service and remove its firewall rules, its Hyper-V Administrators membership,\n" +
-			"agent.yaml, the keys, the pending policy, the audit log and the logs, run as\n" +
-			"Administrator. With --keep-state the files stay, so `hvmc agent enroll` sets the\n" +
-			"machine up again without a new token. The hvmc package removes the service and the\n" +
-			"binary; its uninstall runs this command with --keep-state.",
+		Long: "Stop the service and remove its firewall rules, a host's Hyper-V Administrators\n" +
+			"membership, agent.yaml, the keys, the pending policy, the audit log and the logs, run\n" +
+			"as Administrator (Windows) or root (Linux). With --keep-state the files stay, so\n" +
+			"`hvmc agent enroll` sets the machine up again without a new token. The hvmc package\n" +
+			"removes the service and the binary; its removal runs this command with --keep-state.",
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			p, err := e.platform(e.clock())
