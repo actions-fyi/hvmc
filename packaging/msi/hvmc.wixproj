@@ -1,0 +1,26 @@
+<!--
+  The hvmc MSI (DESIGN §4.5): installs hvmc.exe and registers the agent's
+  Windows service and Event Log source. Build it on Windows with the .NET SDK:
+
+    dotnet build packaging/msi/hvmc.wixproj -c Release -p:ProductVersion=1.2.3 -p:HvmcExe=<path to hvmc.exe>
+
+  ProductVersion is numeric (major.minor.patch): Windows Installer compares
+  the first three fields for upgrades. The project accepts the WiX Open Source
+  Maintenance Fee EULA (AcceptEula); see https://wixtoolset.org/osmf/.
+-->
+<Project Sdk="WixToolset.Sdk/7.0.1">
+  <PropertyGroup>
+    <OutputName>hvmc</OutputName>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <AcceptEula>wix7</AcceptEula>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DefineConstants>ProductVersion=$(ProductVersion);HvmcExe=$(HvmcExe)</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Util.wixext" Version="7.0.1" />
+  </ItemGroup>
+  <Target Name="CheckInputs" BeforeTargets="Build">
+    <Error Condition="'$(ProductVersion)' == ''" Text="Set ProductVersion, e.g. -p:ProductVersion=1.2.3." />
+    <Error Condition="'$(HvmcExe)' == '' Or !Exists('$(HvmcExe)')" Text="Set HvmcExe to the built hvmc.exe (got '$(HvmcExe)')." />
+  </Target>
+</Project>
