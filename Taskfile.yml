@@ -363,6 +363,7 @@ tasks:
     cmds:
       - go mod tidy
       - cd tools && go mod tidy
+      - cd tools/nfpm && go mod tidy
       - '{{.TOOL}} golangci-lint run --fix ./...'
       - '{{.TOOL}} golangci-lint fmt ./...'
       - task: generate

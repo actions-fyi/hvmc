@@ -15,11 +15,6 @@ concurrency:
   group: systemd-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  # The nfpm the organization's _deb.yml packages releases with.
-  # renovate: datasource=go depName=github.com/goreleaser/nfpm/v2
-  NFPM_VERSION: v2.49.2
-
 jobs:
   systemd:
     name: systemd
@@ -34,19 +29,18 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: |
             go.sum
-            tools/go.sum
+            tools/nfpm/go.sum
       - name: Build the packages
         # A test build of the binary (servicetesthooks: its hooks hang the
         # main loop or hold back READY=1 when the test's drop-in asks for
         # it), packaged as two versions so the round trip can upgrade.
         run: |
-          go install "github.com/goreleaser/nfpm/v2/cmd/nfpm@$NFPM_VERSION"
           export ARCH=amd64 BUILD_DIR="$RUNNER_TEMP/build"
           mkdir -p "$BUILD_DIR"
           go build -tags servicetesthooks -o "$BUILD_DIR/hvmc" ./cmd/hvmc
           for VERSION in 0.0.1 0.0.2; do
             export VERSION
-            nfpm package --config packaging/nfpm.yaml --packager deb --target "$RUNNER_TEMP/hvmc_$VERSION.deb"
+            go tool -modfile=tools/nfpm/go.mod nfpm package --config packaging/nfpm.yaml --packager deb --target "$RUNNER_TEMP/hvmc_$VERSION.deb"
           done
           go test -c -tags servicetest -o "$RUNNER_TEMP/svc.test" ./internal/agent/svc/
       - name: Service round trip (installs the package, enrolls, upgrades, removes and purges it)
