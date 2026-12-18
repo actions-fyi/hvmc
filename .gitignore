@@ -4,3 +4,5 @@
 *.test
 /.envtest/
 /.task/
+/packaging/msi/bin/
+/packaging/msi/obj/

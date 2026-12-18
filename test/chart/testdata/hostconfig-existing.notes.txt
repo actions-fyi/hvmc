@@ -16,17 +16,19 @@ HostConfig "default" is managed outside the chart (hostConfig.existing=true).
 
    kubectl -n hvmc exec deploy/hvmc-coordinator -- hvmc ca export
 
-3. Agents. Run each install command as Administrator (Windows) or root (Linux)
-   on the machine named in its heading. Replace <token> with the output of the
-   kubectl line (bootstrap tokens are single-use, valid 24 h and re-created
-   until the agent has enrolled) and <fingerprint> with the fingerprint from 2.
+3. Agents. On the machine named in each heading, as Administrator (Windows) or
+   root (Linux), install the hvmc package and enroll the agent. Replace <token>
+   with the output of the kubectl line (bootstrap tokens are single-use, valid
+   24 h and re-created until the agent has enrolled) and <fingerprint> with the
+   fingerprint from 2.
 
    For every agent <name> in HostConfig "default" (the host agent and one
    guest agent per VM):
 
    token:   kubectl -n hvmc get secret hvmc-bootstrap-<name> -o go-template='{{.data.token | base64decode}}'
-   Windows: https://github.com/matfax/hvmc/releases/download/v0.0.0-dev/hvmc_0.0.0-dev_windows_amd64.zip
-            .\hvmc.exe agent install --role host|guest --enroll http://hvmc.example.com/v1/enroll --token <token> --ca-sha256 <fingerprint>
+   Windows: https://github.com/matfax/hvmc/releases/download/v0.0.0-dev/hvmc_0.0.0-dev_windows_amd64.msi
+            msiexec /i hvmc_0.0.0-dev_windows_amd64.msi /qn
+            & "$env:ProgramFiles\hvmc\hvmc.exe" agent enroll --role host|guest --agent <name> --enroll http://hvmc.example.com/v1/enroll --token <token> --ca-sha256 <fingerprint>
    Linux:   https://github.com/matfax/hvmc/releases/download/v0.0.0-dev/hvmc_0.0.0-dev_linux_amd64.tar.gz
             ./hvmc agent install --role guest --enroll http://hvmc.example.com/v1/enroll --token <token> --ca-sha256 <fingerprint>
 

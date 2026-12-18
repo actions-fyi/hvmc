@@ -23,15 +23,12 @@ func stub(use, short string) *cobra.Command {
 }
 
 func newAgentCommand(e env) *cobra.Command {
-	install := stub("install", "Install the agent as a native system service and enroll it")
-	addEnrollFlags(install, "enroll")
-
 	return group("agent", "Run and manage a host or guest agent",
 		newAgentRunCommand(),
-		install,
-		stub("uninstall", "Remove the agent's system service"),
 		newAgentEnrollCommand(e),
-		stub("status", "Print service state, health checks and certificate expiry"),
+		newAgentUnenrollCommand(e),
+		newAgentStatusCommand(e),
+		newAgentConfigureServiceCommand(e),
 		group("policy", "Manage the host agent's local write policy",
 			newAgentPolicySyncCommand(),
 		),

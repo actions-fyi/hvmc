@@ -29,3 +29,22 @@ jobs:
         run: go build ./...
       - name: Test
         run: go test ./...
+      - name: Build the MSI
+        # Two versions of the same binary, so the round trip can test a
+        # major upgrade.
+        shell: pwsh
+        run: |
+          go build -o "$env:RUNNER_TEMP\hvmc.exe" ./cmd/hvmc
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($v in '0.0.1', '0.0.2') {
+            dotnet build packaging/msi/hvmc.wixproj -c Release --no-incremental -o "$env:RUNNER_TEMP\msi-$v" `
+              "-p:ProductVersion=$v" "-p:HvmcExe=$env:RUNNER_TEMP\hvmc.exe"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+      - name: Service round trip (installs the MSI, enrolls, upgrades and uninstalls)
+        # Needs the runner's elevated administrator; built only with the
+        # servicetest tag, so a plain `go test ./...` never installs a service.
+        env:
+          HVMC_SERVICETEST_MSI: ${{ runner.temp }}\msi-0.0.1\hvmc.msi
+          HVMC_SERVICETEST_MSI_UPGRADE: ${{ runner.temp }}\msi-0.0.2\hvmc.msi
+        run: go test -tags servicetest -run '^TestServiceRoundTrip$' -count=1 -v -timeout 15m ./internal/agent/svc/
