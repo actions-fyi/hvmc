@@ -1,0 +1,9 @@
+#!/bin/sh
+# helm for `task ct-install`: adds --atomic to install and upgrade only. ct
+# passes --helm-extra-args to helm test and uninstall as well, which reject
+# --atomic. HVMC_HELM is the pinned helm command (Taskfile.yml).
+case "$1" in
+install | upgrade) set -- "$@" --atomic ;;
+esac
+# shellcheck disable=SC2086 # HVMC_HELM is a command with arguments
+exec $HVMC_HELM "$@"

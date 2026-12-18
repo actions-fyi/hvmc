@@ -323,6 +323,10 @@
     "affinity": {
       "type": "object",
       "description": "Pod affinity; empty spreads the replicas over nodes."
+    },
+    "devFakeAgents": {
+      "description": "DEV/CI ONLY: run simulated in-process agents instead of connecting to real ones.",
+      "type": "boolean"
     }
   },
   "additionalProperties": false,

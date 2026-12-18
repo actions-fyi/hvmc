@@ -5,7 +5,7 @@ package svc
 import (
 	"log/slog"
 
-	"github.com/matfax/hvmc/internal/agent"
+	"github.com/actions-fyi/hvmc/internal/agent"
 )
 
 // NewPlatform returns ErrUnsupported: only Windows has a service

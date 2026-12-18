@@ -12,8 +12,8 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/matfax/hvmc/internal/agent"
-	agentv1 "github.com/matfax/hvmc/internal/agentapi/hvmc/agent/v1"
+	"github.com/actions-fyi/hvmc/internal/agent"
+	agentv1 "github.com/actions-fyi/hvmc/internal/agentapi/hvmc/agent/v1"
 )
 
 // PollInterval is the period of the local Hyper-V poll behind WatchVMs

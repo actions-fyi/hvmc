@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/matfax/hvmc/internal/agent"
+	"github.com/actions-fyi/hvmc/internal/agent"
 )
 
 // StatusOptions configure Status.

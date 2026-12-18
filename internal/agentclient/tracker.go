@@ -16,8 +16,8 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/tools/events"
 
-	"github.com/matfax/hvmc/api/v1alpha1"
-	"github.com/matfax/hvmc/internal/ledger"
+	"github.com/actions-fyi/hvmc/api/v1alpha1"
+	"github.com/actions-fyi/hvmc/internal/ledger"
 )
 
 // Defaults of the health tracker (DESIGN §4.8).

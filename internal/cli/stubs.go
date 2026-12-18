@@ -22,10 +22,6 @@ func stub(use, short string) *cobra.Command {
 	}
 }
 
-func newServeCommand() *cobra.Command {
-	return stub("serve", "Run the coordinator")
-}
-
 func newAgentCommand(e env) *cobra.Command {
 	return group("agent", "Run and manage a host or guest agent",
 		newAgentRunCommand(),
@@ -47,13 +43,6 @@ func addEnrollFlags(cmd *cobra.Command, urlFlag string) {
 	cmd.Flags().String("ca-sha256", "", "SHA-256 fingerprint of the hvmc CA certificate")
 	cmd.Flags().String("agent", "", "agent name in HostConfig: the host agent's name or the VM name")
 	cmd.Flags().String("role", "", "agent role: host or guest")
-}
-
-func newCheckCommand() *cobra.Command {
-	c := stub("check", "Check connectivity, identity, health and policy of every agent")
-	c.Flags().Bool("probe-resize", false, "grow and shrink a probe VM through the production path")
-	c.Flags().String("vm", "", "probe VM (with --probe-resize)")
-	return c
 }
 
 func newTestCommand() *cobra.Command {

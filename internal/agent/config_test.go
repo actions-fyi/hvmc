@@ -9,7 +9,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
-	"github.com/matfax/hvmc/internal/policy"
+	"github.com/actions-fyi/hvmc/internal/policy"
 )
 
 func TestParseConfig(t *testing.T) {

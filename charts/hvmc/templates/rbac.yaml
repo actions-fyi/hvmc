@@ -67,10 +67,12 @@ rules:
   - apiGroups: [""]
     resources: [pods]
     verbs: [get, list, watch, patch]
-  # Leader election (DESIGN §6).
+  # Leader election (DESIGN §6) on the chart's Lease, which the coordinator
+  # only updates.
   - apiGroups: [coordination.k8s.io]
     resources: [leases]
-    verbs: [get, list, watch, create, update, patch]
+    resourceNames: [hvmc-coordinator]
+    verbs: [get, update]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

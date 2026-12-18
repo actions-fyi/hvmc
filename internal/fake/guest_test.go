@@ -8,8 +8,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/testing/protocmp"
 
-	agentv1 "github.com/matfax/hvmc/internal/agentapi/hvmc/agent/v1"
-	"github.com/matfax/hvmc/internal/fake"
+	agentv1 "github.com/actions-fyi/hvmc/internal/agentapi/hvmc/agent/v1"
+	"github.com/actions-fyi/hvmc/internal/fake"
 )
 
 func TestGetMemory(t *testing.T) {

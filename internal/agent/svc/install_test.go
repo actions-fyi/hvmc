@@ -12,8 +12,8 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
-	"github.com/matfax/hvmc/internal/agent"
-	"github.com/matfax/hvmc/internal/agent/host"
+	"github.com/actions-fyi/hvmc/internal/agent"
+	"github.com/actions-fyi/hvmc/internal/agent/host"
 )
 
 // installEnv is an enrollment endpoint, a /readyz server whose port the

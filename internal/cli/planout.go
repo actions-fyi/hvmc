@@ -10,7 +10,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/api/resource"
 
-	"github.com/matfax/hvmc/internal/ledger"
+	"github.com/actions-fyi/hvmc/internal/ledger"
 )
 
 // none marks a value that does not apply or is not known.

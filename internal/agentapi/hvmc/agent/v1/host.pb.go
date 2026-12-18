@@ -1061,7 +1061,7 @@ const file_hvmc_agent_v1_host_proto_rawDesc = "" +
 	"\n" +
 	"SetStartup\x12 .hvmc.agent.v1.SetStartupRequest\x1a!.hvmc.agent.v1.SetStartupResponse\x12c\n" +
 	"\x10SetDynamicLimits\x12&.hvmc.agent.v1.SetDynamicLimitsRequest\x1a'.hvmc.agent.v1.SetDynamicLimitsResponse\x12Z\n" +
-	"\rProposePolicy\x12#.hvmc.agent.v1.ProposePolicyRequest\x1a$.hvmc.agent.v1.ProposePolicyResponseB@Z>github.com/matfax/hvmc/internal/agentapi/hvmc/agent/v1;agentv1b\x06proto3"
+	"\rProposePolicy\x12#.hvmc.agent.v1.ProposePolicyRequest\x1a$.hvmc.agent.v1.ProposePolicyResponseBEZCgithub.com/actions-fyi/hvmc/internal/agentapi/hvmc/agent/v1;agentv1b\x06proto3"
 
 var (
 	file_hvmc_agent_v1_host_proto_rawDescOnce sync.Once

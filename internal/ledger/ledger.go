@@ -318,6 +318,9 @@ type Snapshot struct {
 	Reserve        int64
 	// HostFree is the host agent's last reported free memory.
 	HostFree int64
+	// HostObservedAt is when the host agent reported HostFree; zero before
+	// the first report.
+	HostObservedAt time.Time
 	// Committed is Σ committed(vm) over all VMs.
 	Committed int64
 	// InFlight is memory being added by in-flight grows, plus growth the last
@@ -346,13 +349,18 @@ type VMView struct {
 	UsedKnown  bool
 	Used       int64
 	Available  int64
-	Base       int64
-	Margin     int64
-	Leased     int64
-	EffBase    int64
-	Floor      int64
-	Headroom   int64
-	Committed  int64
+	// GuestTotal and CommitLimit come from the same fresh guest reading as
+	// Used (zero without one); CommitLimit is reported by Windows guests
+	// only (DESIGN §4.4) and equals GuestTotal without a page file.
+	GuestTotal  int64
+	CommitLimit int64
+	Base        int64
+	Margin      int64
+	Leased      int64
+	EffBase     int64
+	Floor       int64
+	Headroom    int64
+	Committed   int64
 }
 
 // LeaseView is one non-terminal request.
@@ -375,7 +383,7 @@ func (l *Ledger) Snapshot() Snapshot {
 	c := l.compute()
 	s := Snapshot{
 		At: c.now, Frozen: c.frozen, HostAgentState: l.agentState(l.cfg.HostAgent),
-		Capacity: c.capacity, Reserve: l.cfg.Reserve, HostFree: l.host.free,
+		Capacity: c.capacity, Reserve: l.cfg.Reserve, HostFree: l.host.free, HostObservedAt: l.host.observedAt,
 		Committed: c.committed, InFlight: c.inflight + c.debt, Pool: c.pool,
 		Agents: make(map[AgentName]AgentState, len(l.agents)),
 	}

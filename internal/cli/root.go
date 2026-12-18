@@ -16,9 +16,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/matfax/hvmc/internal/agent"
-	"github.com/matfax/hvmc/internal/agent/svc"
-	"github.com/matfax/hvmc/internal/version"
+	"github.com/actions-fyi/hvmc/internal/agent"
+	"github.com/actions-fyi/hvmc/internal/agent/svc"
+	"github.com/actions-fyi/hvmc/internal/version"
 )
 
 // Exit codes returned by Execute.
@@ -55,6 +55,8 @@ type env struct {
 	// newPlatform is the service integration (hvmc agent install,
 	// uninstall, status); nil means svc.NewPlatform.
 	newPlatform func(agent.Clock) (svc.Platform, error)
+	// reader connects `hvmc check` to the cluster; nil means kubeReader.
+	reader readerFactory
 }
 
 func defaultEnv() env { return env{now: time.Now} }
@@ -121,7 +123,7 @@ func newRootCommand(e env) *cobra.Command {
 		newServeCommand(),
 		newAgentCommand(e),
 		newPlanCommand(e),
-		newCheckCommand(),
+		newCheckCommand(e),
 		newTestCommand(),
 		newCACommand(kubeReader),
 		newTokenCommand(e, kubeClient),

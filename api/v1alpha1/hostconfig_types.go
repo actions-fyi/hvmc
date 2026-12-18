@@ -86,6 +86,19 @@ const (
 	ConditionCertificateValid = "CertificateValid"
 	// ConditionPolicyInSync is set on the host agent entry.
 	ConditionPolicyInSync = "PolicyInSync"
+	// ConditionPageFileEnabled is set on a Windows VM's entry once the
+	// coordinator has a fresh guest reading: False when the VM's commit
+	// limit does not exceed its physical memory, i.e. it has no page file
+	// (DESIGN §10).
+	ConditionPageFileEnabled = "PageFileEnabled"
+)
+
+// Reasons of the PageFileEnabled condition.
+const (
+	// ReasonPageFileEnabled: the commit limit exceeds physical memory.
+	ReasonPageFileEnabled = "PageFileEnabled"
+	// ReasonPageFileDisabled: the commit limit equals physical memory.
+	ReasonPageFileDisabled = "PageFileDisabled"
 )
 
 // HostConfigSpec declares the Hyper-V host, its agents and the VMs the ledger
@@ -442,7 +455,7 @@ type VMStatus struct {
 	// state: Ready or Unknown.
 	// +optional
 	State VMState `json:"state,omitempty"`
-	// conditions of the VM.
+	// conditions of the VM: PageFileEnabled (Windows VMs).
 	// +optional
 	// +listType=map
 	// +listMapKey=type

@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/matfax/hvmc/internal/agent"
-	"github.com/matfax/hvmc/internal/fake"
-	"github.com/matfax/hvmc/internal/pki"
-	"github.com/matfax/hvmc/internal/policy"
+	"github.com/actions-fyi/hvmc/internal/agent"
+	"github.com/actions-fyi/hvmc/internal/fake"
+	"github.com/actions-fyi/hvmc/internal/pki"
+	"github.com/actions-fyi/hvmc/internal/policy"
 )
 
 // t0 is the time of every test clock.

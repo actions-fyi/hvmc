@@ -19,10 +19,10 @@ import (
 	"google.golang.org/protobuf/testing/protocmp"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/matfax/hvmc/internal/agent"
-	"github.com/matfax/hvmc/internal/agent/guest"
-	agentv1 "github.com/matfax/hvmc/internal/agentapi/hvmc/agent/v1"
-	"github.com/matfax/hvmc/internal/fake"
+	"github.com/actions-fyi/hvmc/internal/agent"
+	"github.com/actions-fyi/hvmc/internal/agent/guest"
+	agentv1 "github.com/actions-fyi/hvmc/internal/agentapi/hvmc/agent/v1"
+	"github.com/actions-fyi/hvmc/internal/fake"
 )
 
 var t0 = time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC)

@@ -7,10 +7,18 @@ import (
 	"io"
 	"os"
 
-	"github.com/matfax/hvmc/internal/cli"
+	"github.com/actions-fyi/hvmc/internal/cli"
+	hvmcversion "github.com/actions-fyi/hvmc/internal/version"
 )
 
+// version is the release version that the org's release build stamps with
+// -ldflags "-X main.version=<tag>". When set, it replaces version.Version.
+var version string
+
 func main() {
+	if version != "" {
+		hvmcversion.Version = version
+	}
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 

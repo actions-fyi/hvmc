@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/matfax/hvmc/internal/agent"
-	"github.com/matfax/hvmc/internal/fileacl"
-	"github.com/matfax/hvmc/internal/policy"
+	"github.com/actions-fyi/hvmc/internal/agent"
+	"github.com/actions-fyi/hvmc/internal/fileacl"
+	"github.com/actions-fyi/hvmc/internal/policy"
 )
 
 // DefaultReadyTimeout bounds how long install waits for the started agent

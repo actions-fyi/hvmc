@@ -1,0 +1,13 @@
+# DEV/CI ONLY: simulated in-process agents (the ct install job on kind).
+devFakeAgents: true
+hostConfig:
+  agents:
+    - name: host
+      dnsName: hyperv-01.example.com
+  vms:
+    - name: docker-host-1
+      guestOS: windows
+      mode: static
+      base: 3Gi
+      guestAgent:
+        dnsName: docker-host-1.example.com

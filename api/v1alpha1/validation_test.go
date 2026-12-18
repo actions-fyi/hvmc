@@ -23,7 +23,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
 
-	"github.com/matfax/hvmc/api/v1alpha1"
+	"github.com/actions-fyi/hvmc/api/v1alpha1"
 )
 
 // k8sClient talks to the envtest API server started by TestMain; nil when

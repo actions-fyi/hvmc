@@ -390,3 +390,18 @@ func TestInFlightCountsInPool(t *testing.T) {
 		t.Fatalf("after host observation: pool %d inflight %d", s.Pool, s.InFlight)
 	}
 }
+
+// TestGuestCommitLimit: a fresh guest reading carries the guest's total and
+// commit limit into the view (the page-file check, DESIGN §10); without a
+// fresh reading both are zero.
+func TestGuestCommitLimit(t *testing.T) {
+	f := standard(t)
+	f.l.Observe(Observation{Guest: &GuestObservation{VM: "vm-a", Total: 8 * Gi, Available: 4 * Gi, CommitLimit: 12 * Gi, ObservedAt: f.now()}})
+	if v := f.vmView("vm-a"); !v.UsedKnown || v.GuestTotal != 8*Gi || v.CommitLimit != 12*Gi {
+		t.Errorf("fresh reading: usedKnown %v, guestTotal %d, commitLimit %d", v.UsedKnown, v.GuestTotal, v.CommitLimit)
+	}
+	f.clk.Advance(time.Hour)
+	if v := f.vmView("vm-a"); v.UsedKnown || v.GuestTotal != 0 || v.CommitLimit != 0 {
+		t.Errorf("stale reading: usedKnown %v, guestTotal %d, commitLimit %d", v.UsedKnown, v.GuestTotal, v.CommitLimit)
+	}
+}

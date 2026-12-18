@@ -35,8 +35,6 @@ func runCLIEnv(t *testing.T, e env, args ...string) (code int, stdout, stderr st
 
 func TestStubs(t *testing.T) {
 	for _, path := range []string{
-		"serve",
-		"check",
 		"test run", "test list", "test logs",
 	} {
 		t.Run(path, func(t *testing.T) {
@@ -236,9 +234,9 @@ guests:
 }
 
 func TestErrNotImplemented(t *testing.T) {
-	cmd := newServeCommand()
+	cmd := stub("example", "an unbuilt command")
 	if err := cmd.RunE(cmd, nil); !errors.Is(err, ErrNotImplemented) {
-		t.Errorf("serve: error = %v, want ErrNotImplemented", err)
+		t.Errorf("stub: error = %v, want ErrNotImplemented", err)
 	}
 }
 
@@ -297,4 +295,13 @@ func notExistMessage(t *testing.T, path string) string {
 		t.Fatalf("os.Stat(%q) = %v, want a not-exist PathError", path, err)
 	}
 	return pathErr.Err.Error()
+}
+
+func TestServeRequiresPodEnvironment(t *testing.T) {
+	t.Setenv("POD_NAME", "")
+	t.Setenv("POD_NAMESPACE", "")
+	code, _, errOut := runCLI(t, "serve", "--metrics-bind-address=0", "--health-probe-bind-address=0")
+	if code != ExitFailure || !strings.Contains(errOut, "POD_NAMESPACE is not set") || !strings.Contains(errOut, "POD_NAME is not set") {
+		t.Errorf("serve without POD_NAME/POD_NAMESPACE: exit %d, stderr %q", code, errOut)
+	}
 }

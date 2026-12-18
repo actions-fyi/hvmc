@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/matfax/hvmc/internal/fake"
+	"github.com/actions-fyi/hvmc/internal/fake"
 )
 
 func TestManualClock(t *testing.T) {

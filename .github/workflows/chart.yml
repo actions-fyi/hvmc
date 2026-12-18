@@ -1,0 +1,56 @@
+name: Test
+# chart-testing for charts/hvmc: ct lint, and ct install on a kind cluster.
+# helm lint and the golden tests are part of task ci (go.yml).
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chart-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  chart:
+    # ct lint, then the chart on a real cluster (DESIGN §11, §12): kind, the
+    # image built with ko into kind (never pushed), the coordinator with
+    # devFakeAgents.
+    # Checks 2 Ready replicas and one leader, then that helm uninstall
+    # leaves no hvmc object. Scheduling onto VMs is added in M3.
+    name: Chart
+    runs-on: ubuntu-24.04-firewall
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+      - name: Set up Task
+        # The version the organization's Test Go workflow runs (TASK_VERSION),
+        # with the checksum of its task_linux_amd64.tar.gz release asset.
+        uses: go-task/setup-task@v2.2.0
+        with:
+          version: 3.54.0
+          checksum: 680859dbb4d881a9c72d4d9a8f510825450849af8567deacd7302c01124416fb
+      - name: ct lint
+        run: task ct-lint
+      - name: kind cluster
+        run: task kind-up
+      - name: ct install (devFakeAgents)
+        run: task ct-install
+      - name: Diagnostics
+        if: failure()
+        run: |
+          kubectl=bin/ct/bin/kubectl
+          test -x "$kubectl" || exit 0
+          "$kubectl" get all,leases,configmaps,secrets -A -o wide || true
+          "$kubectl" get hostconfigs -o yaml || true
+          "$kubectl" -n ct-release describe pods || true
+          "$kubectl" -n ct-release logs -l app.kubernetes.io/component=coordinator --all-containers --prefix --tail=300 || true
+          "$kubectl" get events -A --sort-by=.lastTimestamp | tail -100 || true

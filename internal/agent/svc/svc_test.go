@@ -13,7 +13,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
-	"github.com/matfax/hvmc/internal/agent"
+	"github.com/actions-fyi/hvmc/internal/agent"
 )
 
 func TestServiceSpec(t *testing.T) {

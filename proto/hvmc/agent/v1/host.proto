@@ -9,7 +9,7 @@ import "google/protobuf/timestamp.proto";
 import "hvmc/agent/v1/common.proto";
 import "hvmc/agent/v1/policy.proto";
 
-option go_package = "github.com/matfax/hvmc/internal/agentapi/hvmc/agent/v1;agentv1";
+option go_package = "github.com/actions-fyi/hvmc/internal/agentapi/hvmc/agent/v1;agentv1";
 
 // HostAgent reads all VMs on the Hyper-V host and resizes the VMs its local
 // policy allows. Reads cover every VM, managed or not (the coordinator's pool

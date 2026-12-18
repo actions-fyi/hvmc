@@ -11,7 +11,7 @@ import (
 
 	"golang.org/x/sys/windows/svc"
 
-	"github.com/matfax/hvmc/internal/agent"
+	"github.com/actions-fyi/hvmc/internal/agent"
 )
 
 // exitFailure is the service-specific exit code of a failed run; SCM

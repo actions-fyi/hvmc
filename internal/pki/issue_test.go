@@ -14,7 +14,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
-	"github.com/matfax/hvmc/internal/pki"
+	"github.com/actions-fyi/hvmc/internal/pki"
 )
 
 // checkLeaf asserts the rules every leaf follows: ECDSA P-256 not a CA,

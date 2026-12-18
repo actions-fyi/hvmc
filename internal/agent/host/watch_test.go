@@ -6,7 +6,7 @@ import (
 
 	"google.golang.org/grpc/codes"
 
-	agentv1 "github.com/matfax/hvmc/internal/agentapi/hvmc/agent/v1"
+	agentv1 "github.com/actions-fyi/hvmc/internal/agentapi/hvmc/agent/v1"
 )
 
 func assigned(t *testing.T, snap *agentv1.VMSnapshot, name string) int64 {

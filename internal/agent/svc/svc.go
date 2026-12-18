@@ -20,8 +20,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/matfax/hvmc/internal/agent"
-	"github.com/matfax/hvmc/internal/fileacl"
+	"github.com/actions-fyi/hvmc/internal/agent"
+	"github.com/actions-fyi/hvmc/internal/fileacl"
 )
 
 // Service names and the system locations of DESIGN §4.5.

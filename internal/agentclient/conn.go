@@ -33,7 +33,7 @@ import (
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
-	"github.com/matfax/hvmc/api/v1alpha1"
+	"github.com/actions-fyi/hvmc/api/v1alpha1"
 )
 
 // Role is an agent's role.

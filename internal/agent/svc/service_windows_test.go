@@ -36,8 +36,8 @@ import (
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 
-	"github.com/matfax/hvmc/internal/agent"
-	"github.com/matfax/hvmc/internal/fileacl"
+	"github.com/actions-fyi/hvmc/internal/agent"
+	"github.com/actions-fyi/hvmc/internal/fileacl"
 )
 
 func TestServiceRoundTrip(t *testing.T) {
@@ -139,7 +139,7 @@ func requireCleanMachine(t *testing.T) {
 func buildBinary(t *testing.T) string {
 	t.Helper()
 	bin := filepath.Join(t.TempDir(), "hvmc.exe")
-	cmd := exec.Command("go", "build", "-o", bin, "github.com/matfax/hvmc/cmd/hvmc")
+	cmd := exec.Command("go", "build", "-o", bin, "github.com/actions-fyi/hvmc/cmd/hvmc")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}

@@ -28,9 +28,9 @@ import (
 
 	"k8s.io/apimachinery/pkg/util/validation"
 
-	"github.com/matfax/hvmc/internal/fileacl"
-	"github.com/matfax/hvmc/internal/pki"
-	"github.com/matfax/hvmc/internal/policy"
+	"github.com/actions-fyi/hvmc/internal/fileacl"
+	"github.com/actions-fyi/hvmc/internal/pki"
+	"github.com/actions-fyi/hvmc/internal/policy"
 )
 
 // Enrollment client (DESIGN §4.6). The wire format is defined by

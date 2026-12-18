@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/matfax/hvmc/internal/agent"
+	"github.com/actions-fyi/hvmc/internal/agent"
 )
 
 // UninstallOptions configure Uninstall.

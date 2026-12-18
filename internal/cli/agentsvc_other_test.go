@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/matfax/hvmc/internal/agent/svc"
+	"github.com/actions-fyi/hvmc/internal/agent/svc"
 )
 
 // Only Windows has a service integration so far.

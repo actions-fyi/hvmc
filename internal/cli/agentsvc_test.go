@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/matfax/hvmc/internal/agent"
-	"github.com/matfax/hvmc/internal/agent/svc"
+	"github.com/actions-fyi/hvmc/internal/agent"
+	"github.com/actions-fyi/hvmc/internal/agent/svc"
 )
 
 // stubPlatform is a service integration that refuses to act; methods the

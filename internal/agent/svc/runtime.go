@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/matfax/hvmc/internal/agent"
+	"github.com/actions-fyi/hvmc/internal/agent"
 )
 
 // WatchdogTimeout is how long the main loop may go without a tick before

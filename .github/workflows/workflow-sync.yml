@@ -4,8 +4,17 @@ name: Sync
 # Like every workflow here, it is distributed to the org's repositories, and each of them has it.
 #
 # In every repository but the source, the workflows job syncs: daily, on demand, and on the
-# workflow-sync event. A push to main that changes a workflow starts a run too, in which both jobs
-# skip.
+# workflow-sync event. A push to main that changes a workflow starts a run too, and the workflows
+# job syncs on it only when the push merged a sync pull request, or added or removed a workflow,
+# as enrolling in a workflow template does. Those are what change the Workflow Sync Dashboard
+# issue, which would otherwise show a merged pull request as open, or a template as not enrolled,
+# until the next daily run. A push that only edits a workflow, such as Renovate's, skips.
+#
+# A sync pull request is recognized by its title, which every merge method keeps in the commit's
+# message: a squash merge's subject, a rebase's commit, or a merge commit's body. Only the head
+# commit of the push is read, which is all of a squash-merged pull request. Anyone who can push to
+# main can also run the sync by hand, so a message that only looks like one costs a run, nothing
+# more.
 #
 # In actions-fyi/.github, the source, the sync skips itself, and a push to main that changes a
 # workflow or a workflow template runs the dispatch job instead: it sends the workflow-sync event to
@@ -42,14 +51,21 @@ permissions: {}
 jobs:
   workflows:
     name: Workflows
-    # A push only dispatches; _workflow-sync.yml skips itself in the source.
+    # In the source a push only dispatches, and _workflow-sync.yml skips itself there; elsewhere a
+    # push syncs only after a sync merge or a workflow added or removed, see above.
     # Not in a fork: Octo STS grants the sync token only to the org's repositories.
-    if: github.repository_owner == 'actions-fyi' && github.event_name != 'push'
+    if: >-
+      github.repository_owner == 'actions-fyi'
+      && (github.event_name != 'push'
+        || (github.repository != 'actions-fyi/.github'
+          && (contains(github.event.head_commit.message, 'ci: sync workflows from actions-fyi/.github')
+            || contains(join(github.event.head_commit.added, ' '), '.github/workflows/')
+            || contains(join(github.event.head_commit.removed, ' '), '.github/workflows/'))))
     # What the workflows job of _workflow-sync.yml declares; a called job can't get more.
     permissions:
       contents: read # Declared by the workflows job
       id-token: write # Exchange the job's OIDC token with Octo STS
-    uses: actions-fyi/sync-workflows/.github/workflows/_workflow-sync.yml@v0.8.1
+    uses: actions-fyi/sync-workflows/.github/workflows/_workflow-sync.yml@v0.13.0
     with:
       dry-run: ${{ inputs.dry-run || false }} # Empty on push, schedule and repository_dispatch
 
@@ -61,4 +77,4 @@ jobs:
     permissions:
       contents: read # The egress firewall reads .github/egress-firewall.yaml with this token
       id-token: write # Exchange the job's OIDC token with Octo STS
-    uses: actions-fyi/sync-workflows/.github/workflows/_workflow-sync-dispatch.yml@v0.8.1
+    uses: actions-fyi/sync-workflows/.github/workflows/_workflow-sync-dispatch.yml@v0.13.0

@@ -20,9 +20,9 @@ import (
 	"golang.org/x/sys/windows/svc/eventlog"
 	"golang.org/x/sys/windows/svc/mgr"
 
-	"github.com/matfax/hvmc/internal/agent"
-	"github.com/matfax/hvmc/internal/agent/host"
-	"github.com/matfax/hvmc/internal/fileacl"
+	"github.com/actions-fyi/hvmc/internal/agent"
+	"github.com/actions-fyi/hvmc/internal/agent/host"
+	"github.com/actions-fyi/hvmc/internal/fileacl"
 )
 
 // Timeouts of the service manager waits.

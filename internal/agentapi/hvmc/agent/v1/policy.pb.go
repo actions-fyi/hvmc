@@ -297,7 +297,7 @@ const file_hvmc_agent_v1_policy_proto_rawDesc = "" +
 	"\x06digest\x18\x02 \x01(\tR\x06digest\"c\n" +
 	"\x15ProposePolicyResponse\x12#\n" +
 	"\ractive_digest\x18\x01 \x01(\tR\factiveDigest\x12%\n" +
-	"\x0epending_digest\x18\x02 \x01(\tR\rpendingDigestB@Z>github.com/matfax/hvmc/internal/agentapi/hvmc/agent/v1;agentv1b\x06proto3"
+	"\x0epending_digest\x18\x02 \x01(\tR\rpendingDigestBEZCgithub.com/actions-fyi/hvmc/internal/agentapi/hvmc/agent/v1;agentv1b\x06proto3"
 
 var (
 	file_hvmc_agent_v1_policy_proto_rawDescOnce sync.Once
