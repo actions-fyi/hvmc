@@ -29,8 +29,8 @@ HostConfig "default" is managed outside the chart (hostConfig.existing=true).
    Windows: https://github.com/matfax/hvmc/releases/download/v0.0.0-dev/hvmc_0.0.0-dev_windows_amd64.msi
             msiexec /i hvmc_0.0.0-dev_windows_amd64.msi /qn
             & "$env:ProgramFiles\hvmc\hvmc.exe" agent enroll --role host|guest --agent <name> --enroll http://hvmc.example.com/v1/enroll --token <token> --ca-sha256 <fingerprint>
-   Linux:   https://github.com/matfax/hvmc/releases/download/v0.0.0-dev/hvmc_0.0.0-dev_linux_amd64.tar.gz
-            ./hvmc agent install --role guest --enroll http://hvmc.example.com/v1/enroll --token <token> --ca-sha256 <fingerprint>
+   Linux:   package hvmc from https://apt.actions.fyi (suite prerelease, key /actions-fyi.asc)
+            hvmc agent enroll --role guest --agent <name> --enroll http://hvmc.example.com/v1/enroll --token <token> --ca-sha256 <fingerprint>
 
 4. Watch the agents become Ready:
 

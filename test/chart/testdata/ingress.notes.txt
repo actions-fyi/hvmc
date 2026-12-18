@@ -30,9 +30,10 @@ The coordinator applies HostConfig "default" from ConfigMap hvmc-hostconfig
    == Guest agent "linux-node-1" on linux-node-1 (Linux, root shell)
    token: kubectl -n hvmc get secret hvmc-bootstrap-linux-node-1 -o go-template='{{.data.token | base64decode}}'
 
-     curl -fsSLO https://github.com/matfax/hvmc/releases/download/v0.0.0-dev/hvmc_0.0.0-dev_linux_amd64.tar.gz
-     tar -xzf hvmc_0.0.0-dev_linux_amd64.tar.gz hvmc
-     ./hvmc agent install --role guest --enroll https://hvmc.example.com/v1/enroll --token <token> --ca-sha256 <fingerprint>
+     curl -fsSLo /etc/apt/keyrings/actions-fyi.asc https://apt.actions.fyi/actions-fyi.asc
+     echo 'deb [signed-by=/etc/apt/keyrings/actions-fyi.asc] https://apt.actions.fyi prerelease main' > /etc/apt/sources.list.d/actions-fyi.list
+     apt-get update && apt-get install -y hvmc
+     hvmc agent enroll --role guest --agent linux-node-1 --enroll https://hvmc.example.com/v1/enroll --token <token> --ca-sha256 <fingerprint>
 
    == Guest agent "windows-node-1" on windows-node-1 (Windows, elevated PowerShell)
    token: kubectl -n hvmc get secret hvmc-bootstrap-windows-node-1 -o go-template='{{.data.token | base64decode}}'

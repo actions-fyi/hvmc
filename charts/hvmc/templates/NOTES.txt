@@ -2,6 +2,7 @@
 {{- $version := include "hvmc.version" . -}}
 {{- $release := printf "https://github.com/matfax/hvmc/releases/download/v%s" $version -}}
 {{- $enroll := include "hvmc.enrollURL" . -}}
+{{- $suite := ternary "prerelease" "stable" (contains "-" $version) -}}
 {{- $ing := .Values.facade.ingress -}}
 {{- $lb := eq .Values.facade.service.type "LoadBalancer" -}}
 hvmc {{ $version }} is installed in namespace {{ $ns }}.
@@ -63,8 +64,8 @@ The coordinator applies HostConfig "default" from ConfigMap hvmc-hostconfig
    Windows: {{ $release }}/hvmc_{{ $version }}_windows_amd64.msi
             msiexec /i hvmc_{{ $version }}_windows_amd64.msi /qn
             & "$env:ProgramFiles\hvmc\hvmc.exe" agent enroll --role host|guest --agent <name> --enroll {{ $url }} --token <token> --ca-sha256 <fingerprint>
-   Linux:   {{ $release }}/hvmc_{{ $version }}_linux_amd64.tar.gz
-            ./hvmc agent install --role guest --enroll {{ $url }} --token <token> --ca-sha256 <fingerprint>
+   Linux:   package hvmc from https://apt.actions.fyi (suite {{ $suite }}, key /actions-fyi.asc)
+            hvmc agent enroll --role guest --agent <name> --enroll {{ $url }} --token <token> --ca-sha256 <fingerprint>
 {{- else if not (or .Values.hostConfig.agents .Values.hostConfig.vms) }}
 
    No agents are declared yet: add the host agent to hostConfig.agents and
@@ -95,9 +96,10 @@ The coordinator applies HostConfig "default" from ConfigMap hvmc-hostconfig
    == Guest agent "{{ .name }}"{{ with $on }} on {{ . }}{{ end }} (Linux, root shell)
    token: kubectl -n {{ $ns }} get secret hvmc-bootstrap-{{ .name }} -o go-template='{{ "{{.data.token | base64decode}}" }}'
 
-     curl -fsSLO {{ $release }}/hvmc_{{ $version }}_linux_amd64.tar.gz
-     tar -xzf hvmc_{{ $version }}_linux_amd64.tar.gz hvmc
-     ./hvmc agent install --role guest --enroll {{ $url }} --token <token> --ca-sha256 <fingerprint>
+     curl -fsSLo /etc/apt/keyrings/actions-fyi.asc https://apt.actions.fyi/actions-fyi.asc
+     echo 'deb [signed-by=/etc/apt/keyrings/actions-fyi.asc] https://apt.actions.fyi {{ $suite }} main' > /etc/apt/sources.list.d/actions-fyi.list
+     apt-get update && apt-get install -y hvmc
+     hvmc agent enroll --role guest --agent {{ .name }} --enroll {{ $url }} --token <token> --ca-sha256 <fingerprint>
 {{- end }}
 {{- end }}
 {{- end }}
