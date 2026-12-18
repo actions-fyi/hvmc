@@ -1,16 +1,13 @@
 package cli
 
 import (
-	"context"
 	"errors"
 	"fmt"
-	"io"
-	"log/slog"
+	"io/fs"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"syscall"
-	"time"
 
 	"github.com/spf13/cobra"
 
@@ -18,7 +15,6 @@ import (
 	"github.com/actions-fyi/hvmc/internal/agent/guest"
 	"github.com/actions-fyi/hvmc/internal/agent/host"
 	"github.com/actions-fyi/hvmc/internal/agent/svc"
-	"github.com/actions-fyi/hvmc/internal/policy"
 	"github.com/actions-fyi/hvmc/internal/version"
 )
 
@@ -47,69 +43,6 @@ func agentPaths(cmd *cobra.Command) agent.Paths {
 		p.Logs = filepath.Join(p.State, "logs")
 	}
 	return p
-}
-
-func newAgentEnrollCommand(e env) *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "enroll",
-		Short: "Enroll the agent with the coordinator's CA",
-		Long: "Generate the agent's key, send a CSR with the bootstrap token to the enrollment URL and\n" +
-			"store the certificate, the pinned CA and the agent's settings. A host agent's proposed\n" +
-			"write policy is stored as pending; activate it with `hvmc agent policy sync`.",
-		Args: noArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error { return runAgentEnroll(cmd, e) },
-	}
-	addEnrollFlags(cmd, "enroll")
-	addAgentPathFlags(cmd)
-	return cmd
-}
-
-func runAgentEnroll(cmd *cobra.Command, e env) error {
-	o := agent.EnrollOptions{Now: e.now, RootCAs: e.rootCAs}
-	for _, f := range []struct {
-		name string
-		dst  *string
-	}{{"enroll", &o.Server}, {"token", &o.Token}, {"ca-sha256", &o.CASHA256}, {"agent", &o.Agent}} {
-		*f.dst, _ = cmd.Flags().GetString(f.name)
-		if *f.dst == "" {
-			return usageErrorf("--%s is required", f.name)
-		}
-	}
-	role, _ := cmd.Flags().GetString("role")
-	o.Role = agent.Role(role)
-	if o.Role != agent.RoleHost && o.Role != agent.RoleGuest {
-		return usageErrorf("--role must be %s or %s, got %q", agent.RoleHost, agent.RoleGuest, role)
-	}
-	ctx, cancel := context.WithTimeout(cmd.Context(), time.Minute)
-	defer cancel()
-	en, err := agent.Enroll(ctx, o)
-	if err != nil {
-		return err
-	}
-	paths := agentPaths(cmd)
-	pending, err := en.Write(paths)
-	if err != nil {
-		return fmt.Errorf("store enrollment: %w", err)
-	}
-	return printEnrollment(cmd.OutOrStdout(), en, paths, pending)
-}
-
-func printEnrollment(w io.Writer, en *agent.Enrollment, paths agent.Paths, pending bool) error {
-	var errs []error
-	pr := func(format string, args ...any) {
-		_, err := fmt.Fprintf(w, format, args...)
-		errs = append(errs, err)
-	}
-	pr("Enrolled agent %q (role %s).\n", en.Config.Name, en.Config.Role)
-	pr("Certificate serial %x, valid until %s.\n", en.Leaf.SerialNumber, en.Leaf.NotAfter.UTC().Format(time.RFC3339))
-	pr("Wrote %s and %s.\n", paths.Config, paths.State)
-	if pending {
-		store := agent.OpenPolicyStore(paths, slog.New(slog.DiscardHandler))
-		proposed, _ := store.Pending()
-		pr("\nProposed write policy, stored as pending and NOT active:\n%s", policy.Diff(store.Active(), proposed))
-		pr("Review and activate it on this machine with `hvmc agent policy sync`.\n")
-	}
-	return errors.Join(errs...)
 }
 
 func newAgentRunCommand() *cobra.Command {
@@ -143,6 +76,9 @@ func runAgent(cmd *cobra.Command, _ []string) error {
 	clk := agent.SystemClock()
 	build := func(onTick func()) (svc.Agent, error) {
 		cfg, err := agent.LoadConfig(paths.Config)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, fmt.Errorf("%w: %w", svc.ErrNotEnrolled, err)
+		}
 		if err != nil {
 			return nil, err
 		}

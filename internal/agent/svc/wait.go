@@ -11,7 +11,7 @@ import (
 	"github.com/actions-fyi/hvmc/internal/agent"
 )
 
-// PollInterval is how often install, uninstall and status re-check the
+// PollInterval is how often enroll, unenroll and status re-check the
 // service manager and the agent's readiness while they wait.
 const PollInterval = time.Second
 

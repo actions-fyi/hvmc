@@ -14,39 +14,36 @@ import (
 	"time"
 
 	"github.com/actions-fyi/hvmc/internal/agent"
-	"github.com/actions-fyi/hvmc/internal/fileacl"
 	"github.com/actions-fyi/hvmc/internal/policy"
 )
 
-// DefaultReadyTimeout bounds how long install waits for the started agent
+// DefaultReadyTimeout bounds how long enroll waits for the started agent
 // to report ready.
 const DefaultReadyTimeout = 2 * time.Minute
 
 var (
-	// ErrUsage marks a mistake in install's arguments.
+	// ErrUsage marks a mistake in enroll's arguments.
 	ErrUsage = errors.New("invalid arguments")
 	// ErrPolicyDeclined means the operator did not confirm the host's
-	// proposed write policy, so install stopped before the service.
+	// proposed write policy, so enroll stopped before the service.
 	ErrPolicyDeclined = errors.New("the proposed write policy was not confirmed")
 	// ErrNotReady means the agent did not report ready.
 	ErrNotReady = errors.New("the agent is not ready")
 )
 
-// InstallOptions configure Install.
-type InstallOptions struct {
-	// Role is host or guest. It may be empty when the machine is already
-	// enrolled; it then comes from agent.yaml.
-	Role agent.Role
-	// Agent, Enroll, Token and CASHA256 are the enrollment flags (DESIGN
-	// §4.6). They are required for the first install only: an enrolled
-	// machine keeps its keys, and the token is single-use.
+// EnrollOptions configure Enroll.
+type EnrollOptions struct {
+	// Role, Agent, Enroll, Token and CASHA256 are the enrollment flags
+	// (DESIGN §4.6). Without any of them, Enroll keeps the machine's
+	// enrollment and only sets the machine up again: the token is
+	// single-use.
+	Role                           agent.Role
 	Agent, Enroll, Token, CASHA256 string
 	// RootCAs verify the enrollment endpoint; nil means the system roots.
 	RootCAs *x509.CertPool
-	// Source is the binary to install, normally the running one.
-	Source string
-	// Paths are the agent's files; Defaults the platform's, so the service
-	// gets --config and --state-dir only when they differ.
+	// Paths are the agent's files; Defaults the platform's. The packaged
+	// service reads the defaults only, so other paths get the files and
+	// nothing else.
 	Paths, Defaults agent.Paths
 	// CanRun reports why this binary cannot run a role's agent; nil
 	// allows every role.
@@ -62,33 +59,46 @@ type InstallOptions struct {
 	ReadyTimeout time.Duration
 }
 
-// plan is what Install found before changing anything.
+// plan is what Enroll found before changing anything.
 type plan struct {
-	role     agent.Role
-	enrolled bool
+	role agent.Role
+	// enroll is true when the enrollment flags were given: the machine
+	// enrolls (again); otherwise it keeps its enrollment.
+	enroll bool
+	// service is true when the packaged service is installed and reads
+	// these paths, so Enroll sets the machine up and starts it.
+	service bool
 }
 
-// Install installs or upgrades the agent as a service (DESIGN §4.5). It
-// checks everything it can before it changes anything: the arguments,
-// the privileges and, for the host role, PowerShell 7. Then it enrolls (a
-// machine that is enrolled already keeps its configuration, keys and
-// state), asks the operator to confirm a host's first write policy, stops
-// a running service, installs the binary, registers the Event Log source,
-// creates or updates the service, adds a host's service account to Hyper-V
-// Administrators, writes the firewall rules, starts the service and waits
-// until the agent reports ready.
-func Install(ctx context.Context, p Platform, o InstallOptions) error {
+// Enroll enrolls the agent and sets up the service the hvmc package
+// installed (DESIGN §4.5). It checks everything it can before it changes
+// anything: the arguments, the privileges and, for the host role,
+// PowerShell 7. Then it stops a running service, enrolls, asks the operator
+// to confirm a host's first write policy, adds a host's service account to
+// Hyper-V Administrators, writes the firewall rules, starts the service and
+// waits until the agent reports ready.
+//
+// Without the enrollment flags it keeps the machine's enrollment, which
+// must be complete and valid, and sets the machine up again. Where the
+// service is not installed (or the paths are not the defaults it reads),
+// Enroll only writes the enrollment.
+func Enroll(ctx context.Context, p Platform, o EnrollOptions) error {
 	o.defaults()
 	pl, err := prepare(p, o)
 	if err != nil {
 		return err
 	}
 	out := &printer{w: o.Out}
-	if err := fileacl.MkdirSecure(o.Paths.State); err != nil {
-		return err
+	if pl.service {
+		if err := stopIfRunning(ctx, p); err != nil {
+			return fmt.Errorf("stop service %s: %w", ServiceName, err)
+		}
 	}
 	if err := enroll(ctx, o, pl, out); err != nil {
 		return err
+	}
+	if !pl.service {
+		return out.err
 	}
 	if pl.role == agent.RoleHost {
 		if err := confirmPolicy(ctx, o, out); err != nil {
@@ -99,7 +109,7 @@ func Install(ctx context.Context, p Platform, o InstallOptions) error {
 	if err != nil {
 		return err
 	}
-	if err := configureMachine(ctx, p, o, pl, cfg, out); err != nil {
+	if err := configureMachine(p, pl, cfg, out); err != nil {
 		return err
 	}
 	out.f("Starting the service...\n")
@@ -112,7 +122,7 @@ func Install(ctx context.Context, p Platform, o InstallOptions) error {
 	return out.err
 }
 
-func (o *InstallOptions) defaults() {
+func (o *EnrollOptions) defaults() {
 	if o.Clock == nil {
 		o.Clock = agent.SystemClock()
 	}
@@ -131,50 +141,90 @@ func (o *InstallOptions) defaults() {
 }
 
 // prepare checks the arguments and the machine without changing anything.
-func prepare(p Platform, o InstallOptions) (plan, error) {
-	if o.Role != "" && o.Role != agent.RoleHost && o.Role != agent.RoleGuest {
-		return plan{}, fmt.Errorf("%w: --role must be %s or %s, got %q", ErrUsage, agent.RoleHost, agent.RoleGuest, o.Role)
-	}
-	pl, err := installed(o.Paths, o.Clock)
+func prepare(p Platform, o EnrollOptions) (plan, error) {
+	pl, err := planEnrollment(o)
 	if err != nil {
 		return plan{}, err
-	}
-	switch {
-	case pl.enrolled && o.Role != "" && o.Role != pl.role:
-		return plan{}, fmt.Errorf("%w: this machine is enrolled as a %s agent (%s), not %s; uninstall with --remove-state first",
-			ErrUsage, pl.role, o.Paths.Config, o.Role)
-	case !pl.enrolled:
-		if err := checkEnrollFlags(o); err != nil {
-			return plan{}, err
-		}
-		pl.role = o.Role
-	}
-	if o.Source == "" {
-		return plan{}, fmt.Errorf("%w: no binary to install", ErrUsage)
 	}
 	if o.CanRun != nil {
 		if err := o.CanRun(pl.role); err != nil {
 			return plan{}, err
 		}
 	}
-	if err := p.CheckPrivileges(); err != nil {
+	if pl.service, err = packagedService(p, o.Paths, o.Defaults); err != nil {
 		return plan{}, err
 	}
-	if pl.role == agent.RoleHost {
-		if _, err := p.FindPwsh(); err != nil {
-			return plan{}, fmt.Errorf("refusing to install the host agent before anything is changed: %w", err)
+	if !pl.service {
+		if !pl.enroll {
+			return plan{}, fmt.Errorf("%w: nothing to do: the machine is enrolled and the hvmc service is not installed%s",
+				ErrUsage, pathsNote(o.Paths, o.Defaults))
 		}
+		return pl, nil
 	}
-	return pl, nil
+	return pl, checkMachine(p, pl.role)
 }
 
-// installed reports whether the machine is enrolled. A machine with none
-// of the enrollment's files is not; one with any of them must hold a
-// complete, valid enrollment (agent.yaml parses, the pinned CA and the
-// serving pair load, the certificate chains to the CA and is valid now),
-// which install then keeps. Anything else is refused rather than enrolled
-// over.
-func installed(paths agent.Paths, clk agent.Clock) (plan, error) {
+// planEnrollment checks the enrollment flags, or without them the
+// machine's enrollment, and returns the role.
+func planEnrollment(o EnrollOptions) (plan, error) {
+	if o.Role != "" && o.Role != agent.RoleHost && o.Role != agent.RoleGuest {
+		return plan{}, fmt.Errorf("%w: --role must be %s or %s, got %q", ErrUsage, agent.RoleHost, agent.RoleGuest, o.Role)
+	}
+	if enrollFlagGiven(o) {
+		if err := checkEnrollFlags(o); err != nil {
+			return plan{}, err
+		}
+		return plan{role: o.Role, enroll: true}, nil
+	}
+	cfg, err := enrolled(o.Paths, o.Clock)
+	if err != nil {
+		return plan{}, err
+	}
+	return plan{role: cfg.Role}, nil
+}
+
+// checkMachine checks the privileges and, for the host role, PowerShell 7.
+func checkMachine(p Platform, role agent.Role) error {
+	if err := p.CheckPrivileges(); err != nil {
+		return err
+	}
+	if role == agent.RoleHost {
+		if _, err := p.FindPwsh(); err != nil {
+			return fmt.Errorf("refusing to enroll the host agent before anything is changed: %w", err)
+		}
+	}
+	return nil
+}
+
+// packagedService reports whether the service the hvmc package installs
+// exists and reads paths (it reads the defaults only).
+func packagedService(p Platform, paths, defaults agent.Paths) (bool, error) {
+	if p == nil || !samePath(paths.Config, defaults.Config) || !samePath(paths.State, defaults.State) {
+		return false, nil
+	}
+	state, _, err := p.ServiceState()
+	if err != nil {
+		return false, err
+	}
+	return state != NotInstalled, nil
+}
+
+func pathsNote(paths, defaults agent.Paths) string {
+	if samePath(paths.Config, defaults.Config) && samePath(paths.State, defaults.State) {
+		return ""
+	}
+	return " for these paths (the service reads " + defaults.Config + " and " + defaults.State + ")"
+}
+
+// enrollFlagGiven reports whether any enrollment flag was given.
+func enrollFlagGiven(o EnrollOptions) bool {
+	return o.Role != "" || o.Agent != "" || o.Enroll != "" || o.Token != "" || o.CASHA256 != ""
+}
+
+// enrolled loads the machine's enrollment, which must be complete and
+// valid: agent.yaml parses, the pinned CA and the serving pair load, and
+// the certificate chains to the CA and is valid now.
+func enrolled(paths agent.Paths, clk agent.Clock) (agent.Config, error) {
 	found := false
 	for _, f := range []string{paths.Config, paths.CA(), paths.Serving(), paths.PreviousServing()} {
 		if _, err := os.Stat(f); err == nil {
@@ -182,14 +232,14 @@ func installed(paths agent.Paths, clk agent.Clock) (plan, error) {
 		}
 	}
 	if !found {
-		return plan{}, nil
+		return agent.Config{}, fmt.Errorf("%w: --role, --agent, --enroll, --token and --ca-sha256 are required: the machine is not enrolled yet", ErrUsage)
 	}
 	cfg, err := loadEnrollment(paths, clk)
 	if err != nil {
-		return plan{}, fmt.Errorf("%w in %s: %w; repair it with `hvmc agent enroll`, or remove it with `hvmc agent uninstall --remove-state`",
+		return agent.Config{}, fmt.Errorf("%w in %s: %w; enroll again with the enrollment flags",
 			ErrBrokenEnrollment, paths.State, err)
 	}
-	return plan{role: cfg.Role, enrolled: true}, nil
+	return cfg, nil
 }
 
 // ErrBrokenEnrollment means the machine holds part of an enrollment, or an
@@ -216,7 +266,7 @@ func loadEnrollment(paths agent.Paths, clk agent.Clock) (agent.Config, error) {
 	return cfg, nil
 }
 
-func checkEnrollFlags(o InstallOptions) error {
+func checkEnrollFlags(o EnrollOptions) error {
 	var missing []string
 	for _, f := range []struct{ name, v string }{
 		{"role", string(o.Role)}, {"agent", o.Agent}, {"enroll", o.Enroll}, {"token", o.Token}, {"ca-sha256", o.CASHA256},
@@ -225,8 +275,12 @@ func checkEnrollFlags(o InstallOptions) error {
 			missing = append(missing, "--"+f.name)
 		}
 	}
-	if len(missing) > 0 {
-		return fmt.Errorf("%w: %s required: the machine is not enrolled yet", ErrUsage, strings.Join(missing, ", "))
+	switch len(missing) {
+	case 0:
+	case 1:
+		return fmt.Errorf("%w: %s is required", ErrUsage, missing[0])
+	default:
+		return fmt.Errorf("%w: %s are required", ErrUsage, strings.Join(missing, ", "))
 	}
 	if _, err := agent.ParseFingerprint(o.CASHA256); err != nil {
 		return fmt.Errorf("%w: --ca-sha256: %w", ErrUsage, err)
@@ -234,13 +288,10 @@ func checkEnrollFlags(o InstallOptions) error {
 	return nil
 }
 
-// enroll enrolls a machine that is not enrolled yet.
-func enroll(ctx context.Context, o InstallOptions, pl plan, out *printer) error {
-	if pl.enrolled {
-		out.f("Already enrolled as %s agent; keeping the configuration, keys and state in %s.\n", pl.role, o.Paths.State)
-		if o.Token != "" {
-			out.f("The enrollment flags are ignored; re-enroll with `hvmc agent enroll`.\n")
-		}
+// enroll enrolls when the flags were given and writes the enrollment.
+func enroll(ctx context.Context, o EnrollOptions, pl plan, out *printer) error {
+	if !pl.enroll {
+		out.f("Enrolled as %s agent; keeping the configuration, keys and state in %s.\n", pl.role, o.Paths.State)
 		return nil
 	}
 	ectx, cancel := context.WithTimeout(ctx, time.Minute)
@@ -252,18 +303,29 @@ func enroll(ctx context.Context, o InstallOptions, pl plan, out *printer) error 
 	if err != nil {
 		return err
 	}
-	if _, err := en.Write(o.Paths); err != nil { //nolint:contextcheck // Write does local file I/O only
+	pending, err := en.Write(o.Paths) //nolint:contextcheck // Write does local file I/O only
+	if err != nil {
 		return fmt.Errorf("store enrollment: %w", err)
 	}
-	out.f("Enrolled agent %q (role %s); certificate valid until %s.\n",
-		en.Config.Name, en.Config.Role, en.Leaf.NotAfter.UTC().Format(time.RFC3339))
+	out.f("Enrolled agent %q (role %s).\n", en.Config.Name, en.Config.Role)
+	out.f("Certificate serial %x, valid until %s.\n", en.Leaf.SerialNumber, en.Leaf.NotAfter.UTC().Format(time.RFC3339))
+	out.f("Wrote %s and %s.\n", o.Paths.Config, o.Paths.State)
+	if !pl.service {
+		if pending {
+			store := agent.OpenPolicyStore(o.Paths, slog.New(slog.DiscardHandler))
+			proposed, _ := store.Pending()
+			out.f("\nProposed write policy, stored as pending and NOT active:\n%s", policy.Diff(store.Active(), proposed))
+			out.f("Review and activate it on this machine with `hvmc agent policy sync`.\n")
+		}
+		out.f("The hvmc service is not installed%s, so nothing else was set up.\n", pathsNote(o.Paths, o.Defaults))
+	}
 	return nil
 }
 
 // confirmPolicy asks the operator to confirm the host's first write policy:
 // a pending policy while the active one allows no write. Later proposals
 // are left to `hvmc agent policy sync`.
-func confirmPolicy(ctx context.Context, o InstallOptions, out *printer) error {
+func confirmPolicy(ctx context.Context, o EnrollOptions, out *printer) error {
 	store := agent.OpenPolicyStore(o.Paths, slog.New(slog.DiscardHandler))
 	if err := store.Check(ctx); err != nil {
 		return err
@@ -280,13 +342,13 @@ func confirmPolicy(ctx context.Context, o InstallOptions, out *printer) error {
 	changes := policy.Diff(policy.Policy{}, proposed)
 	out.f("\nProposed write policy %s (+ allowed writes):\n%s\n", digest, changes)
 	if !changes.Empty() {
-		yes, err := confirm(o.In, out, "Activate this policy and install the service? [y/N]: ")
+		yes, err := confirm(o.In, out, "Activate this policy and start the service? [y/N]: ")
 		if err != nil {
 			return err
 		}
 		if !yes {
-			return fmt.Errorf("%w: nothing else was changed; the enrollment is stored and the policy stays pending in %s; "+
-				"run `hvmc agent install` again or activate it with `hvmc agent policy sync`", ErrPolicyDeclined, o.Paths.PendingPolicy())
+			return fmt.Errorf("%w: the enrollment is stored and the policy stays pending in %s, and the service was not started; "+
+				"run `hvmc agent enroll` again without the enrollment flags to review it", ErrPolicyDeclined, o.Paths.PendingPolicy())
 		}
 	}
 	if err := store.Activate(digest); err != nil {
@@ -315,30 +377,14 @@ func confirm(r io.Reader, out *printer, question string) (bool, error) {
 	}
 }
 
-// configureMachine stops a running service and installs or updates the
-// binary, the Event Log source, the service, the group membership and the
-// firewall rules.
-func configureMachine(ctx context.Context, p Platform, o InstallOptions, pl plan, cfg agent.Config, out *printer) error {
+// configureMachine adds a host's service account to Hyper-V Administrators
+// and writes the firewall rules.
+func configureMachine(p Platform, pl plan, cfg agent.Config, out *printer) error {
 	rules, err := firewallRules(cfg)
 	if err != nil {
 		return err
 	}
-	state, _, err := p.ServiceState()
-	if err != nil {
-		return err
-	}
-	if state != NotInstalled && state != Stopped {
-		out.f("Stopping the running service for the upgrade...\n")
-		if err := p.StopService(ctx); err != nil {
-			return fmt.Errorf("stop service %s: %w", ServiceName, err)
-		}
-	}
-	spec := serviceSpec(pl.role, p.BinaryPath(), o.Paths, o.Defaults)
-	steps := []step{
-		{"Installed " + p.BinaryPath(), func() error { return p.InstallBinary(o.Source) }},
-		{"Registered the Event Log source " + agent.EventSource, p.RegisterEventSource},
-		{"Configured service " + ServiceName + " (" + ServiceAccount + ", delayed automatic start)", func() error { return p.ConfigureService(spec) }},
-	}
+	var steps []step
 	if pl.role == agent.RoleHost {
 		steps = append(steps, step{"Added " + ServiceAccount + " to Hyper-V Administrators (" + HyperVAdminsSID + ")", p.AddHyperVAdmin})
 	}
@@ -372,7 +418,7 @@ func firewallSummary(rules []FirewallRule) string {
 
 // waitReady waits until the agent's /readyz reports ready and prints the
 // report. It fails when the service stops or the timeout passes.
-func waitReady(ctx context.Context, p Platform, o InstallOptions, cfg agent.Config, out *printer) error {
+func waitReady(ctx context.Context, p Platform, o EnrollOptions, cfg agent.Config, out *printer) error {
 	url, err := healthURL(cfg)
 	if err != nil {
 		return err

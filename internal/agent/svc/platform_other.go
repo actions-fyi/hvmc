@@ -12,6 +12,9 @@ import (
 // integration so far.
 func NewPlatform(agent.Clock) (Platform, error) { return nil, ErrUnsupported }
 
+// ConfigurePackagedService returns ErrUnsupported: only the MSI runs it.
+func ConfigurePackagedService(agent.Clock) error { return ErrUnsupported }
+
 // IsService reports false: outside Windows the agent runs in the
 // foreground (systemd needs no handshake to start it).
 func IsService() (bool, error) { return false, nil }

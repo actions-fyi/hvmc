@@ -127,7 +127,8 @@ func newReadyzServer(t *testing.T, status int) *readyzServer {
 	return r
 }
 
-// fakePlatform records the calls of Install and Uninstall.
+// fakePlatform records the calls of Enroll and Unenroll. It starts with
+// the service installed and stopped, as the hvmc package leaves it.
 type fakePlatform struct {
 	mu      sync.Mutex
 	calls   []string
@@ -139,13 +140,11 @@ type fakePlatform struct {
 	// stopOnStart makes the started service stop at once (a crash).
 	stopOnStart bool
 
-	spec   ServiceSpec
-	rules  []FirewallRule
-	source string
+	rules []FirewallRule
 }
 
 func newFakePlatform() *fakePlatform {
-	return &fakePlatform{state: NotInstalled, failOn: map[string]error{}}
+	return &fakePlatform{state: Stopped, failOn: map[string]error{}}
 }
 
 func (f *fakePlatform) call(name string) error {
@@ -159,6 +158,12 @@ func (f *fakePlatform) recorded() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]string(nil), f.calls...)
+}
+
+func (f *fakePlatform) reset() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = nil
 }
 
 func (f *fakePlatform) setState(s State) {
@@ -176,36 +181,10 @@ func (f *fakePlatform) FindPwsh() (string, error) {
 	return `C:\Program Files\PowerShell\7\pwsh.exe`, nil
 }
 
-func (f *fakePlatform) BinaryPath() string { return `C:\Program Files\hvmc\hvmc.exe` }
-
-func (f *fakePlatform) InstallBinary(src string) error {
-	f.mu.Lock()
-	f.source = src
-	f.mu.Unlock()
-	return f.call("InstallBinary")
-}
-
-func (f *fakePlatform) RemoveBinary() (bool, error) { return false, f.call("RemoveBinary") }
-func (f *fakePlatform) RegisterEventSource() error  { return f.call("RegisterEventSource") }
-func (f *fakePlatform) RemoveEventSource() error    { return f.call("RemoveEventSource") }
-
 func (f *fakePlatform) ServiceState() (State, uint32, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.state, f.pid, nil
-}
-
-func (f *fakePlatform) ConfigureService(spec ServiceSpec) error {
-	if err := f.call("ConfigureService"); err != nil {
-		return err
-	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.spec = spec
-	if f.state == NotInstalled {
-		f.state = Stopped
-	}
-	return nil
 }
 
 func (f *fakePlatform) StartService(context.Context) error {
@@ -228,14 +207,6 @@ func (f *fakePlatform) StopService(context.Context) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.state, f.pid = Stopped, 0
-	return nil
-}
-
-func (f *fakePlatform) RemoveService(context.Context) error {
-	if err := f.call("RemoveService"); err != nil {
-		return err
-	}
-	f.setState(NotInstalled)
 	return nil
 }
 

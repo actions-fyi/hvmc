@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,9 +14,7 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
-	"golang.org/x/sys/windows/registry"
 	"golang.org/x/sys/windows/svc"
-	"golang.org/x/sys/windows/svc/eventlog"
 	"golang.org/x/sys/windows/svc/mgr"
 
 	"github.com/actions-fyi/hvmc/internal/agent"
@@ -27,17 +24,14 @@ import (
 
 // Timeouts of the service manager waits.
 const (
-	startTimeout  = 2 * time.Minute
-	stopTimeout   = agent.DrainTimeout + 30*time.Second
-	removeTimeout = time.Minute
+	startTimeout = 2 * time.Minute
+	stopTimeout  = agent.DrainTimeout + 30*time.Second
 )
 
-// eventSourceKey is the registry key of the Event Log source.
-const eventSourceKey = `SYSTEM\CurrentControlSet\Services\EventLog\Application\` + agent.EventSource
-
-// winPlatform is the Windows Platform: SCM through svc/mgr, the Event Log
-// through svc/eventlog, the group through netapi32 and the firewall
-// through the built-in NetSecurity cmdlets (DESIGN §2.1).
+// winPlatform is the Windows Platform: SCM through svc/mgr, the group
+// through netapi32 and the firewall through the built-in NetSecurity
+// cmdlets (DESIGN §2.1). The MSI installs the binary and registers the
+// service and the Event Log source.
 type winPlatform struct {
 	clk agent.Clock
 }
@@ -59,108 +53,13 @@ func (*winPlatform) CheckPrivileges() error {
 
 func (*winPlatform) FindPwsh() (string, error) { return host.FindPwsh() }
 
-// BinaryPath is %ProgramFiles%\hvmc\hvmc.exe.
+// BinaryPath is %ProgramFiles%\hvmc\hvmc.exe, where the MSI installs it.
 func (*winPlatform) BinaryPath() string {
 	pf := os.Getenv("ProgramFiles")
 	if pf == "" {
 		pf = `C:\Program Files`
 	}
 	return filepath.Join(pf, "hvmc", "hvmc.exe")
-}
-
-// InstallBinary copies src next to the destination and renames it into
-// place, so an interrupted copy never leaves a truncated binary. The
-// directory keeps the Program Files ACL (users read and execute only).
-func (w *winPlatform) InstallBinary(src string) error {
-	dst := w.BinaryPath()
-	if samePath(src, dst) {
-		return nil
-	}
-	if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
-		return err
-	}
-	in, err := os.Open(src) //nolint:gosec // G304: the running binary or the operator's choice.
-	if err != nil {
-		return err
-	}
-	defer func() { _ = in.Close() }()
-	tmp, err := os.CreateTemp(filepath.Dir(dst), ".hvmc.exe.tmp-*")
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(tmp, in)
-	if err == nil {
-		err = tmp.Sync()
-	}
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Rename(tmp.Name(), dst)
-	}
-	if err != nil {
-		_ = os.Remove(tmp.Name())
-		return fmt.Errorf("install %s: %w", dst, err)
-	}
-	return nil
-}
-
-func (w *winPlatform) RemoveBinary() (bool, error) {
-	dst := w.BinaryPath()
-	dir := filepath.Dir(dst)
-	if exe, err := os.Executable(); err == nil && samePath(exe, dst) {
-		// A running image cannot be deleted: remove it at the next restart.
-		for _, p := range []string{dst, dir} {
-			p16, err := windows.UTF16PtrFromString(p)
-			if err != nil {
-				return false, err
-			}
-			if err := windows.MoveFileEx(p16, nil, windows.MOVEFILE_DELAY_UNTIL_REBOOT); err != nil {
-				return false, fmt.Errorf("schedule removal of %s: %w", p, err)
-			}
-		}
-		return true, nil
-	}
-	for _, p := range []string{dst, dir} {
-		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return false, err
-		}
-	}
-	return false, nil
-}
-
-func (*winPlatform) RegisterEventSource() error {
-	exists, err := eventSourceExists()
-	if err != nil || exists {
-		return err
-	}
-	if err := eventlog.InstallAsEventCreate(agent.EventSource, eventlog.Error|eventlog.Warning|eventlog.Info); err != nil {
-		return fmt.Errorf("register Event Log source %s: %w", agent.EventSource, err)
-	}
-	return nil
-}
-
-func (*winPlatform) RemoveEventSource() error {
-	exists, err := eventSourceExists()
-	if err != nil || !exists {
-		return err
-	}
-	if err := eventlog.Remove(agent.EventSource); err != nil {
-		return fmt.Errorf("remove Event Log source %s: %w", agent.EventSource, err)
-	}
-	return nil
-}
-
-func eventSourceExists() (bool, error) {
-	k, err := registry.OpenKey(registry.LOCAL_MACHINE, eventSourceKey, registry.QUERY_VALUE)
-	if errors.Is(err, registry.ErrNotExist) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	_ = k.Close()
-	return true, nil
 }
 
 // withService opens the service; s is nil when it does not exist.
@@ -237,20 +136,55 @@ func serviceConfig(spec ServiceSpec) mgr.Config {
 	}
 }
 
-// ConfigureService creates the service, or updates an existing one to
-// spec, and sets its dependencies, recovery actions and preshutdown
-// timeout.
-func (*winPlatform) ConfigureService(spec ServiceSpec) error {
-	return withService(func(m *mgr.Mgr, s *mgr.Service) error {
-		c := serviceConfig(spec)
+// ConfigurePackagedService applies the service settings of DESIGN §4.5 to
+// the service the MSI registered: the command line, the virtual account,
+// delayed automatic start, the unrestricted service SID, the dependency on
+// vmms where Hyper-V is installed, the recovery actions (also for stops
+// with an error) and the preshutdown timeout. The MSI runs it, through
+// `hvmc agent configure-service`, after it installed or upgraded the
+// service: Windows Installer's own service configuration tables cannot set
+// the recovery actions reliably.
+func ConfigurePackagedService(clk agent.Clock) error {
+	if clk == nil {
+		clk = agent.SystemClock()
+	}
+	w := &winPlatform{clk: clk}
+	if err := w.CheckPrivileges(); err != nil {
+		return err
+	}
+	hyperV, err := serviceExists(VMMS)
+	if err != nil {
+		return err
+	}
+	return w.configureService(serviceSpec(w.BinaryPath(), hyperV))
+}
+
+// serviceExists reports whether the service name is installed.
+func serviceExists(name string) (bool, error) {
+	m, err := mgr.Connect()
+	if err != nil {
+		return false, fmt.Errorf("connect to the service manager: %w", err)
+	}
+	defer func() { _ = m.Disconnect() }()
+	s, err := m.OpenService(name)
+	switch {
+	case errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("open service %s: %w", name, err)
+	}
+	_ = s.Close()
+	return true, nil
+}
+
+// configureService updates the installed service to spec and sets its
+// dependencies, recovery actions and preshutdown timeout.
+func (*winPlatform) configureService(spec ServiceSpec) error {
+	return withService(func(_ *mgr.Mgr, s *mgr.Service) error {
 		if s == nil {
-			created, err := m.CreateService(spec.Name, spec.Binary, c, spec.Args...)
-			if err != nil {
-				return fmt.Errorf("create service %s: %w", spec.Name, err)
-			}
-			defer func() { _ = created.Close() }()
-			s = created
-		} else if err := s.UpdateConfig(c); err != nil {
+			return fmt.Errorf("service %s is not installed; install the hvmc MSI", spec.Name)
+		}
+		if err := s.UpdateConfig(serviceConfig(spec)); err != nil {
 			return fmt.Errorf("update service %s: %w", spec.Name, err)
 		}
 		return configureExtras(s, spec)
@@ -309,7 +243,7 @@ func setPreshutdownTimeout(h windows.Handle, d time.Duration) error {
 func (w *winPlatform) StartService(ctx context.Context) error {
 	return withService(func(_ *mgr.Mgr, s *mgr.Service) error {
 		if s == nil {
-			return fmt.Errorf("service %s is not installed", ServiceName)
+			return fmt.Errorf("service %s is not installed; install the hvmc MSI", ServiceName)
 		}
 		if err := s.Start(); err != nil && !errors.Is(err, windows.ERROR_SERVICE_ALREADY_RUNNING) {
 			return err
@@ -355,30 +289,6 @@ func stopAndWait(ctx context.Context, clk agent.Clock, s *mgr.Service) error {
 			}
 		}
 		return false, nil
-	})
-}
-
-// RemoveService stops and deletes the service and waits until SCM has
-// removed it.
-func (w *winPlatform) RemoveService(ctx context.Context) error {
-	err := withService(func(_ *mgr.Mgr, s *mgr.Service) error {
-		if s == nil {
-			return nil
-		}
-		if err := stopAndWait(ctx, w.clk, s); err != nil {
-			return err
-		}
-		if err := s.Delete(); err != nil && !errors.Is(err, windows.ERROR_SERVICE_MARKED_FOR_DELETE) {
-			return fmt.Errorf("delete service %s: %w", ServiceName, err)
-		}
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	return waitUntil(ctx, w.clk, removeTimeout, "the service to be removed", func() (bool, error) {
-		state, _, err := w.ServiceState()
-		return state == NotInstalled, err
 	})
 }
 

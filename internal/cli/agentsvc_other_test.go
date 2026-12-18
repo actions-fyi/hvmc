@@ -11,7 +11,7 @@ import (
 
 // Only Windows has a service integration so far.
 func TestAgentServiceCommandsUnsupported(t *testing.T) {
-	for _, cmd := range []string{"install", "uninstall", "status"} {
+	for _, cmd := range []string{"unenroll", "status", "configure-service"} {
 		code, _, errOut := runCLI(t, "agent", cmd)
 		if code != ExitFailure || !strings.Contains(errOut, svc.ErrUnsupported.Error()) {
 			t.Errorf("agent %s: exit %d, stderr %q", cmd, code, errOut)

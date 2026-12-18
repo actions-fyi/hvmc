@@ -1,12 +1,13 @@
-// Package svc integrates the hvmc agent with the platform's service manager
-// (DESIGN §4.5, §4.8): `hvmc agent install`, `uninstall` and `status`, and
-// running `hvmc agent run` under the Windows Service Control Manager.
+// Package svc integrates the hvmc agent with the service the hvmc package
+// installs (DESIGN §4.5, §4.8): `hvmc agent enroll`, `unenroll` and
+// `status`, and running `hvmc agent run` under the Windows Service Control
+// Manager. The package (the MSI) installs the binary and registers the
+// service; the agent never installs itself.
 //
 // The orchestration (argument checks, the order of the steps, the policy
-// confirmation, plan and status output) is portable and drives a
-// [Platform], which does the machine-specific work. Only Windows has a
-// Platform so far ([NewPlatform]); the systemd integration is separate
-// work.
+// confirmation and status output) is portable and drives a [Platform],
+// which does the machine-specific work. Only Windows has a Platform so far
+// ([NewPlatform]); the systemd integration is separate work.
 package svc
 
 import (
@@ -66,7 +67,8 @@ const (
 	Other        State = "other"
 )
 
-// ServiceSpec is the service's configuration.
+// ServiceSpec is the service's configuration, which the MSI's
+// configuration step applies ([ConfigurePackagedService]).
 type ServiceSpec struct {
 	Name, DisplayName, Description string
 	// Binary is the installed executable; Args follow it on the command
@@ -96,35 +98,20 @@ type FirewallRule struct {
 	RemoteAddresses []string `json:"remoteAddresses,omitempty"`
 }
 
-// Platform does the machine-specific work of install and uninstall. Every
-// method is idempotent: it succeeds when the machine is already in the
-// requested state.
+// Platform does the machine-specific work of enroll, unenroll and status.
+// Every method is idempotent: it succeeds when the machine is already in
+// the requested state.
 type Platform interface {
-	// CheckPrivileges fails unless the process may install services.
+	// CheckPrivileges fails unless the process may control services.
 	CheckPrivileges() error
 	// FindPwsh returns PowerShell 7's absolute path (host prerequisite).
 	FindPwsh() (string, error)
-	// BinaryPath is where the binary is installed.
-	BinaryPath() string
-	// InstallBinary copies src to BinaryPath (nothing when src is it).
-	InstallBinary(src string) error
-	// RemoveBinary removes the installed binary and its directory. When
-	// the running program is that binary, it schedules the removal for
-	// the next restart and reports true.
-	RemoveBinary() (deferred bool, err error)
-	// RegisterEventSource registers the Event Log source.
-	RegisterEventSource() error
-	RemoveEventSource() error
 	// ServiceState returns the service's state and process ID.
 	ServiceState() (State, uint32, error)
-	// ConfigureService creates the service or updates its configuration.
-	ConfigureService(spec ServiceSpec) error
 	// StartService starts the service and waits until it runs.
 	StartService(ctx context.Context) error
 	// StopService stops the service and waits until it stopped.
 	StopService(ctx context.Context) error
-	// RemoveService deletes the service and waits until it is gone.
-	RemoveService(ctx context.Context) error
 	// AddHyperVAdmin adds the service account to Hyper-V Administrators;
 	// RemoveHyperVAdmin removes it.
 	AddHyperVAdmin() error
@@ -140,24 +127,17 @@ type Platform interface {
 // exists yet.
 var ErrUnsupported = errors.New("service integration is not available on this platform")
 
-// serviceSpec returns the service of a role: `<binary> agent run`, plus
-// --config and --state-dir when paths are not the platform defaults; the
-// host role depends on vmms.
-func serviceSpec(role agent.Role, binary string, paths, defaults agent.Paths) ServiceSpec {
-	args := []string{"agent", "run"}
-	if !samePath(paths.Config, defaults.Config) {
-		args = append(args, "--config", paths.Config)
-	}
-	if !samePath(paths.State, defaults.State) {
-		args = append(args, "--state-dir", paths.State)
-	}
+// serviceSpec returns the packaged service: `<binary> agent run`, which
+// reads the default paths; where Hyper-V is installed (a host), it depends
+// on vmms.
+func serviceSpec(binary string, hyperV bool) ServiceSpec {
 	var deps []string
-	if role == agent.RoleHost {
+	if hyperV {
 		deps = []string{VMMS}
 	}
 	return ServiceSpec{
 		Name: ServiceName, DisplayName: DisplayName, Description: Description,
-		Binary: binary, Args: args, Account: ServiceAccount, Dependencies: deps,
+		Binary: binary, Args: []string{"agent", "run"}, Account: ServiceAccount, Dependencies: deps,
 		RecoveryDelays: RecoveryDelays, RecoveryReset: RecoveryReset,
 		PreshutdownTimeout: agent.DrainTimeout + 10*time.Second,
 	}

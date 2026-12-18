@@ -52,8 +52,8 @@ type env struct {
 	rootCAs *x509.CertPool
 	// stdin answers prompts (hvmc agent policy sync); nil means os.Stdin.
 	stdin io.Reader
-	// newPlatform is the service integration (hvmc agent install,
-	// uninstall, status); nil means svc.NewPlatform.
+	// newPlatform is the service integration (hvmc agent enroll,
+	// unenroll, status); nil means svc.NewPlatform.
 	newPlatform func(agent.Clock) (svc.Platform, error)
 	// reader connects `hvmc check` to the cluster; nil means kubeReader.
 	reader readerFactory

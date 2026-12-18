@@ -17,8 +17,7 @@ import (
 )
 
 func TestServiceSpec(t *testing.T) {
-	defaults := agent.Paths{Config: `C:\ProgramData\hvmc\agent.yaml`, State: `C:\ProgramData\hvmc`}
-	s := serviceSpec(agent.RoleHost, `C:\Program Files\hvmc\hvmc.exe`, agent.Paths{Config: `c:\programdata\HVMC\agent.yaml`, State: `c:\programdata\hvmc`}, defaults)
+	s := serviceSpec(`C:\Program Files\hvmc\hvmc.exe`, true)
 	want := ServiceSpec{
 		Name: "hvmc-agent", DisplayName: "Hyper-V Memory Coordinator Agent", Description: Description,
 		Binary: `C:\Program Files\hvmc\hvmc.exe`, Args: []string{"agent", "run"}, Account: `NT SERVICE\hvmc-agent`,
@@ -27,11 +26,10 @@ func TestServiceSpec(t *testing.T) {
 		PreshutdownTimeout: 30 * time.Second,
 	}
 	if diff := cmp.Diff(want, s); diff != "" {
-		t.Errorf("host spec (-want +got):\n%s", diff)
+		t.Errorf("Hyper-V spec (-want +got):\n%s", diff)
 	}
-	g := serviceSpec(agent.RoleGuest, "hvmc.exe", agent.Paths{Config: filepath.Join("d", "a.yaml"), State: "s"}, defaults)
-	if len(g.Dependencies) != 0 || !cmp.Equal(g.Args, []string{"agent", "run", "--config", filepath.Join("d", "a.yaml"), "--state-dir", "s"}) {
-		t.Errorf("guest spec %+v", g)
+	if g := serviceSpec("hvmc.exe", false); len(g.Dependencies) != 0 {
+		t.Errorf("spec without Hyper-V depends on %v", g.Dependencies)
 	}
 }
 
@@ -99,36 +97,31 @@ func TestHealthURL(t *testing.T) {
 	}
 }
 
-func TestUninstall(t *testing.T) {
-	e := newInstallEnv(t, http.StatusOK)
+func TestUnenroll(t *testing.T) {
+	e := newEnrollEnv(t, http.StatusOK)
 	p := newFakePlatform()
-	if err := Install(testCtx(t), p, e.options(agent.RoleHost, "y\n")); err != nil {
+	if err := Enroll(testCtx(t), p, e.options(agent.RoleHost, "y\n")); err != nil {
 		t.Fatal(err)
 	}
-	p.calls = nil
+	p.reset()
 	var out strings.Builder
-	if err := Uninstall(testCtx(t), p, UninstallOptions{Paths: e.paths, Out: &out}); err != nil {
-		t.Fatalf("Uninstall: %v", err)
+	if err := Unenroll(testCtx(t), p, UnenrollOptions{Paths: e.paths, KeepState: true, Out: &out}); err != nil {
+		t.Fatalf("Unenroll: %v", err)
 	}
-	want := []string{"StopService", "RemoveHyperVAdmin", "RemoveFirewallRules", "RemoveService", "RemoveEventSource", "RemoveBinary"}
-	if diff := cmp.Diff(want, p.recorded()); diff != "" {
-		t.Errorf("calls (-want +got):\n%s", diff)
-	}
-	if _, err := os.Stat(e.paths.Serving()); err != nil || !strings.Contains(out.String(), "--remove-state") {
+	checkCalls(t, p, "StopService", "RemoveHyperVAdmin", "RemoveFirewallRules")
+	if _, err := os.Stat(e.paths.Serving()); err != nil || !strings.Contains(out.String(), "Kept the configuration") {
 		t.Errorf("state not kept: %v\n%s", err, out.String())
 	}
 
-	// Again, with a failing step: the others still run.
-	p.calls = nil
+	// Again, removing the state, with a failing step: the others still run.
+	p.reset()
 	p.failOn["RemoveFirewallRules"] = errors.New("access denied")
 	out.Reset()
-	err := Uninstall(testCtx(t), p, UninstallOptions{Paths: e.paths, RemoveState: true, Out: &out})
+	err := Unenroll(testCtx(t), p, UnenrollOptions{Paths: e.paths, Out: &out})
 	if err == nil || !strings.Contains(err.Error(), "access denied") || !strings.Contains(out.String(), "Failed: removed the firewall rules") {
-		t.Errorf("Uninstall: %v\n%s", err, out.String())
+		t.Errorf("Unenroll: %v\n%s", err, out.String())
 	}
-	if diff := cmp.Diff(want[1:], p.recorded()); diff != "" { // not running: no stop
-		t.Errorf("calls (-want +got):\n%s", diff)
-	}
+	checkCalls(t, p, "RemoveHyperVAdmin", "RemoveFirewallRules") // not running: no stop
 	for _, path := range []string{e.paths.State, e.paths.Config, filepath.Dir(e.paths.Config)} {
 		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("%s: %v, want removed", path, err)
@@ -136,18 +129,18 @@ func TestUninstall(t *testing.T) {
 	}
 }
 
-func TestUninstallNotElevated(t *testing.T) {
+func TestUnenrollNotElevated(t *testing.T) {
 	p := newFakePlatform()
 	p.privErr = errors.New("run as Administrator")
-	if err := Uninstall(testCtx(t), p, UninstallOptions{Paths: agent.Paths{State: t.TempDir()}}); err == nil || len(p.recorded()) != 0 {
-		t.Errorf("Uninstall: %v, calls %v", err, p.recorded())
+	if err := Unenroll(testCtx(t), p, UnenrollOptions{Paths: agent.Paths{State: t.TempDir()}}); err == nil || len(p.recorded()) != 0 {
+		t.Errorf("Unenroll: %v, calls %v", err, p.recorded())
 	}
 }
 
 func TestStatus(t *testing.T) {
-	e := newInstallEnv(t, http.StatusOK)
+	e := newEnrollEnv(t, http.StatusOK)
 	p := newFakePlatform()
-	if err := Install(testCtx(t), p, e.options(agent.RoleHost, "y\n")); err != nil {
+	if err := Enroll(testCtx(t), p, e.options(agent.RoleHost, "y\n")); err != nil {
 		t.Fatal(err)
 	}
 	var out strings.Builder
@@ -179,7 +172,9 @@ func TestStatus(t *testing.T) {
 
 	out.Reset()
 	empty := agent.Paths{Config: filepath.Join(t.TempDir(), "agent.yaml"), State: t.TempDir()}
-	if err := Status(testCtx(t), newFakePlatform(), StatusOptions{Paths: empty, Out: &out}); !errors.Is(err, ErrNotReady) ||
+	none := newFakePlatform()
+	none.setState(NotInstalled)
+	if err := Status(testCtx(t), none, StatusOptions{Paths: empty, Out: &out}); !errors.Is(err, ErrNotReady) ||
 		!strings.Contains(out.String(), "not installed") || !strings.Contains(out.String(), "Configuration:") {
 		t.Errorf("not installed: %v\n%s", err, out.String())
 	}
@@ -238,7 +233,7 @@ func TestWaitUntil(t *testing.T) {
 	}
 }
 
-// TestRemoveStateOnlyOwnFiles: --remove-state never deletes a tree, only
+// TestRemoveStateOnlyOwnFiles: unenroll never deletes a tree, only
 // the files the agent writes, and keeps a directory that holds others.
 func TestRemoveStateOnlyOwnFiles(t *testing.T) {
 	dir := t.TempDir()

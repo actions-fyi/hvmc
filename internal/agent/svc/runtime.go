@@ -2,6 +2,7 @@ package svc
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
@@ -11,6 +12,12 @@ import (
 // WatchdogTimeout is how long the main loop may go without a tick before
 // the agent counts as hung (DESIGN §4.8; systemd's WatchdogSec=30s).
 const WatchdogTimeout = 30 * time.Second
+
+// ErrNotEnrolled is what a BuildFunc returns when the machine has no
+// agent.yaml: the package installed the service, but `hvmc agent enroll`
+// has not run yet. The service then stops cleanly, so no recovery action
+// restarts it.
+var ErrNotEnrolled = errors.New("the agent is not enrolled; run `hvmc agent enroll`")
 
 // Agent is what the service runtime runs: an *agent.Agent.
 type Agent interface {

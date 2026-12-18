@@ -13,25 +13,24 @@ import (
 	"github.com/actions-fyi/hvmc/internal/agent"
 )
 
-// UninstallOptions configure Uninstall.
-type UninstallOptions struct {
+// UnenrollOptions configure Unenroll.
+type UnenrollOptions struct {
 	// Paths are the agent's files.
 	Paths agent.Paths
-	// RemoveState also removes agent.yaml, the keys, the pending policy,
-	// the audit log and the logs. Without it they stay, so a later install
-	// upgrades in place without re-enrolling.
-	RemoveState bool
+	// KeepState keeps agent.yaml, the keys, the pending policy, the audit
+	// log and the logs, so `hvmc agent enroll` without the enrollment
+	// flags sets the machine up again. The package's removal passes it.
+	KeepState bool
 	// Out receives the progress.
 	Out io.Writer
 }
 
-// Uninstall reverses Install (DESIGN §4.5): it stops and removes the
-// service and removes the service account from Hyper-V Administrators, the
-// firewall rules, the Event Log source and the installed binary; the state
-// only with RemoveState. It runs every step even when one fails (a
-// partial install is removed as far as it exists) and returns the errors
-// joined.
-func Uninstall(ctx context.Context, p Platform, o UninstallOptions) error {
+// Unenroll reverses Enroll (DESIGN §4.5): it stops the service and removes
+// the service account from Hyper-V Administrators, the firewall rules and,
+// unless KeepState, the enrollment and the agent's state. The service and
+// the binary belong to the hvmc package, which removes them. Unenroll runs
+// every step even when one fails and returns the errors joined.
+func Unenroll(ctx context.Context, p Platform, o UnenrollOptions) error {
 	if o.Out == nil {
 		o.Out = io.Discard
 	}
@@ -41,14 +40,10 @@ func Uninstall(ctx context.Context, p Platform, o UninstallOptions) error {
 	out := &printer{w: o.Out}
 	steps := []step{
 		{"Stopped the service", func() error { return stopIfRunning(ctx, p) }},
-		// While the service still exists, so its account resolves.
 		{"Removed " + ServiceAccount + " from Hyper-V Administrators", p.RemoveHyperVAdmin},
 		{"Removed the firewall rules (group " + FirewallGroup + ")", p.RemoveFirewallRules},
-		{"Removed service " + ServiceName, func() error { return p.RemoveService(ctx) }},
-		{"Removed the Event Log source " + agent.EventSource, p.RemoveEventSource},
-		{"Removed " + p.BinaryPath(), func() error { return removeBinary(p, out) }},
 	}
-	if o.RemoveState {
+	if !o.KeepState {
 		steps = append(steps, step{"Removed the configuration and state in " + o.Paths.State, func() error { return removeState(o.Paths) }})
 	}
 	var errs []error
@@ -60,11 +55,11 @@ func Uninstall(ctx context.Context, p Platform, o UninstallOptions) error {
 		}
 		out.f("%s.\n", s.what)
 	}
-	if !o.RemoveState {
-		out.f("Kept the configuration, keys and state (%s, %s); remove them with --remove-state.\n", o.Paths.Config, o.Paths.State)
+	if o.KeepState {
+		out.f("Kept the configuration, keys and state (%s, %s).\n", o.Paths.Config, o.Paths.State)
 	}
 	if err := errors.Join(errs...); err != nil {
-		return fmt.Errorf("uninstall incomplete: %w", err)
+		return fmt.Errorf("unenroll incomplete: %w", err)
 	}
 	return out.err
 }
@@ -75,14 +70,6 @@ func stopIfRunning(ctx context.Context, p Platform) error {
 		return err
 	}
 	return p.StopService(ctx)
-}
-
-func removeBinary(p Platform, out *printer) error {
-	deferred, err := p.RemoveBinary()
-	if err == nil && deferred {
-		out.f("%s is the running program; it is removed at the next restart.\n", p.BinaryPath())
-	}
-	return err
 }
 
 // removeState removes the files the agent creates: agent.yaml, the

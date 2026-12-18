@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -12,33 +11,36 @@ import (
 	"github.com/actions-fyi/hvmc/internal/agent/svc"
 )
 
-const agentInstallLong = `Install the agent as a native system service (DESIGN §4.5), run as
-Administrator. On the first install it enrolls with the coordinator (the
-same flags as ` + "`hvmc agent enroll`" + `) and, for the host role, shows the proposed
-write policy and activates it after confirmation. Then it copies this binary
-to the system location, registers the service, its Event Log source, its
-firewall rules and (host role) its Hyper-V Administrators membership, starts
-it and waits until the agent reports ready.
+const agentEnrollLong = `Enroll the agent with the coordinator's CA and start the service the hvmc
+package installed (DESIGN §4.5, §4.6), run as Administrator.
 
-Running it again upgrades in place: the configuration, keys and state are
-kept, so the enrollment flags are not needed. The host role requires
-PowerShell 7; without it nothing is changed.`
+It generates the agent's key, sends a CSR with the single-use bootstrap token
+to the enrollment URL and stores the certificate, the pinned CA and the
+agent's settings. Where the package's service is installed, it then shows a
+host's proposed write policy and activates it after confirmation, adds a
+host's service account to Hyper-V Administrators, writes the firewall rules,
+starts the service and waits until the agent reports ready. The host role
+requires PowerShell 7; without it nothing is changed.
 
-func newAgentInstallCommand(e env) *cobra.Command {
+Without the enrollment flags it keeps the machine's enrollment and sets the
+machine up again. Where the service is not installed, or --config or
+--state-dir differ from the paths it reads, only the enrollment is written.`
+
+func newAgentEnrollCommand(e env) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "install",
-		Short: "Install or upgrade the agent as a native system service and enroll it",
-		Long:  agentInstallLong,
+		Use:   "enroll",
+		Short: "Enroll the agent and start the installed service",
+		Long:  agentEnrollLong,
 		Args:  noArgs,
-		RunE:  func(cmd *cobra.Command, _ []string) error { return runAgentInstall(cmd, e) },
+		RunE:  func(cmd *cobra.Command, _ []string) error { return runAgentEnroll(cmd, e) },
 	}
 	addEnrollFlags(cmd, "enroll")
 	addAgentPathFlags(cmd)
 	return cmd
 }
 
-func runAgentInstall(cmd *cobra.Command, e env) error {
-	o := svc.InstallOptions{
+func runAgentEnroll(cmd *cobra.Command, e env) error {
+	o := svc.EnrollOptions{
 		RootCAs: e.rootCAs, Paths: agentPaths(cmd), Defaults: agent.DefaultPaths(), Clock: e.clock(),
 		In: cmd.InOrStdin(), Out: cmd.OutOrStdout(), CanRun: canRun,
 	}
@@ -50,16 +52,14 @@ func runAgentInstall(cmd *cobra.Command, e env) error {
 	}
 	role, _ := cmd.Flags().GetString("role")
 	o.Role = agent.Role(role)
-	exe, err := os.Executable()
-	if err != nil {
-		return fmt.Errorf("locate this binary: %w", err)
-	}
-	o.Source = exe
 	p, err := e.platform(o.Clock)
+	if errors.Is(err, svc.ErrUnsupported) {
+		p, err = nil, nil // no service integration: the enrollment only
+	}
 	if err != nil {
 		return err
 	}
-	return usageIf(svc.Install(cmd.Context(), p, o))
+	return usageIf(svc.Enroll(cmd.Context(), p, o))
 }
 
 // canRun refuses roles this binary has no agent for yet.
@@ -78,28 +78,48 @@ func usageIf(err error) error {
 	return err
 }
 
-func newAgentUninstallCommand(e env) *cobra.Command {
+func newAgentUnenrollCommand(e env) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "uninstall",
-		Short: "Remove the agent's system service",
-		Long: "Stop and remove the service, its firewall rules, its Event Log source, its Hyper-V\n" +
-			"Administrators membership and the installed binary, run as Administrator. The\n" +
-			"configuration, keys and state stay unless --remove-state is given.",
+		Use:   "unenroll",
+		Short: "Stop the agent and remove its enrollment and machine setup",
+		Long: "Stop the service and remove its firewall rules, its Hyper-V Administrators membership,\n" +
+			"agent.yaml, the keys, the pending policy, the audit log and the logs, run as\n" +
+			"Administrator. With --keep-state the files stay, so `hvmc agent enroll` sets the\n" +
+			"machine up again without a new token. The hvmc package removes the service and the\n" +
+			"binary; its uninstall runs this command with --keep-state.",
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			p, err := e.platform(e.clock())
 			if err != nil {
 				return err
 			}
-			removeState, _ := cmd.Flags().GetBool("remove-state")
-			return svc.Uninstall(cmd.Context(), p, svc.UninstallOptions{
-				Paths: agentPaths(cmd), RemoveState: removeState, Out: cmd.OutOrStdout(),
+			keep, _ := cmd.Flags().GetBool("keep-state")
+			return svc.Unenroll(cmd.Context(), p, svc.UnenrollOptions{
+				Paths: agentPaths(cmd), KeepState: keep, Out: cmd.OutOrStdout(),
 			})
 		},
 	}
-	cmd.Flags().Bool("remove-state", false, "also remove agent.yaml, the keys, the pending policy, the audit log and the logs")
+	cmd.Flags().Bool("keep-state", false, "keep agent.yaml, the keys, the pending policy, the audit log and the logs")
 	addAgentPathFlags(cmd)
 	return cmd
+}
+
+// newAgentConfigureServiceCommand is the MSI's configuration step: it
+// applies the service settings Windows Installer cannot set reliably.
+func newAgentConfigureServiceCommand(e env) *cobra.Command {
+	return &cobra.Command{
+		Use:    "configure-service",
+		Short:  "Apply the service settings of the installed hvmc service (run by the MSI)",
+		Hidden: true,
+		Args:   noArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := svc.ConfigurePackagedService(e.clock()); err != nil {
+				return err
+			}
+			_, err := fmt.Fprintf(cmd.OutOrStdout(), "Configured service %s.\n", svc.ServiceName)
+			return err
+		},
+	}
 }
 
 func newAgentStatusCommand(e env) *cobra.Command {

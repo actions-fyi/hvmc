@@ -4,6 +4,7 @@ package svc
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"math"
 	"os"
@@ -15,8 +16,8 @@ import (
 )
 
 // exitFailure is the service-specific exit code of a failed run; SCM
-// recovery restarts the service after it, because install enables
-// recovery actions for stops with an error.
+// recovery restarts the service after it, because the MSI's configuration
+// step enables recovery actions for stops with an error.
 const exitFailure = 1
 
 // accepted are the controls the service handles: stop, shutdown and
@@ -53,6 +54,10 @@ func (h *handler) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<
 	status <- svc.Status{State: svc.StartPending, WaitHint: 30_000}
 	wd := newWatchdog(h.clk, WatchdogTimeout)
 	a, err := h.build(wd.Tick)
+	if errors.Is(err, ErrNotEnrolled) {
+		h.log.Info("service stopped: nothing to run", "reason", err)
+		return false, 0
+	}
 	if err != nil {
 		h.fail(err)
 		return true, exitFailure

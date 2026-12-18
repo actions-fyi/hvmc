@@ -2,13 +2,16 @@
 
 package svc
 
-// The service round trip on a real machine (DESIGN §4.5): install,
-// upgrade and uninstall the host agent as the Windows service, against an
+// The service round trip on a real machine (DESIGN §4.5): install the hvmc
+// MSI, enroll the host agent, upgrade the MSI and uninstall it, against an
 // in-process enrollment endpoint. It changes the machine (Program Files,
 // ProgramData, the service, Hyper-V Administrators, the firewall, the
 // Event Log), so it is built only with the servicetest tag, which the
 // Windows CI job sets in its own step; it needs an elevated administrator
 // on a machine without hvmc and fails, rather than skips, elsewhere.
+//
+// HVMC_SERVICETEST_MSI and HVMC_SERVICETEST_MSI_UPGRADE are two builds of
+// the MSI from packaging/msi, the second with a higher version.
 //
 // Where vmms runs, the agent runs as installed, on the machine's Hyper-V.
 // Where it cannot run, the start fails on the vmms dependency; the test
@@ -42,28 +45,40 @@ import (
 
 func TestServiceRoundTrip(t *testing.T) {
 	requireCleanMachine(t)
+	msi, upgrade := os.Getenv("HVMC_SERVICETEST_MSI"), os.Getenv("HVMC_SERVICETEST_MSI_UPGRADE")
+	if msi == "" || upgrade == "" {
+		t.Fatal("set HVMC_SERVICETEST_MSI and HVMC_SERVICETEST_MSI_UPGRADE to two builds of packaging/msi")
+	}
 	paths := agent.DefaultPaths()
 	p, err := NewPlatform(agent.SystemClock())
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := Uninstall(context.Background(), p, UninstallOptions{Paths: paths, RemoveState: true, Out: testWriter{t}}); err != nil {
+		for _, m := range []string{upgrade, msi} {
+			_ = exec.Command("msiexec", "/x", m, "/qn", "/norestart").Run()
+		}
+		if err := Unenroll(context.Background(), p, UnenrollOptions{Paths: paths, Out: testWriter{t}}); err != nil {
 			t.Errorf("cleanup: %v", err)
 		}
 	})
-	bin := buildBinary(t)
-	// The running service checks its certificate against the real time.
-	ep := newEnrollEndpoint(t, agent.SystemClock(), 9443, 9090)
-	o := InstallOptions{
-		Role: agent.RoleHost, Agent: "hyperv-1", Enroll: ep.URL, Token: testToken, CASHA256: ep.Fingerprint,
-		RootCAs: ep.CA.Pool(), Source: bin, Paths: paths, Defaults: paths, Clock: agent.SystemClock(),
-		In: strings.NewReader("y\n"), Out: testWriter{t},
-	}
 	ctx := context.Background()
 	r := &roundTrip{t: t, p: p, vmms: vmmsRuns(t)}
 
-	r.install(o)
+	// The MSI registers the service, which stops cleanly while the machine
+	// is not enrolled.
+	msiexec(t, "/i", msi)
+	checkPackaged(t)
+	checkStoppedCleanly(t)
+
+	// The running service checks its certificate against the real time.
+	ep := newEnrollEndpoint(t, agent.SystemClock(), 9443, 9090)
+	r.enroll(EnrollOptions{
+		Role: agent.RoleHost, Agent: "hyperv-1", Enroll: ep.URL, Token: testToken, CASHA256: ep.Fingerprint,
+		RootCAs: ep.CA.Pool(), Paths: paths, Defaults: paths, Clock: agent.SystemClock(),
+		In: strings.NewReader("y\n"), Out: testWriter{t},
+	})
+	checkEnrolled(t, paths)
 	pid := checkProcess(t, p)
 
 	// Recovery restarts a killed agent.
@@ -71,17 +86,19 @@ func TestServiceRoundTrip(t *testing.T) {
 	pid = waitRestart(t, p, pid)
 	t.Logf("restarted after the kill as pid %d", pid)
 
-	// Upgrade in place: no enrollment, same keys, config and policy.
+	// A major upgrade replaces the binary and the service and keeps the
+	// enrollment, the keys, the policy and the machine setup.
 	before := readFiles(t, paths.Config, paths.Serving(), paths.CA())
-	up := o
-	up.Role, up.Agent, up.Enroll, up.Token, up.CASHA256 = "", "", "", "", ""
-	r.install(up)
+	msiexec(t, "/i", upgrade)
+	checkPackaged(t)
+	r.afterUpgrade(paths)
 	if after := readFiles(t, paths.Config, paths.Serving(), paths.CA()); !slices.Equal(before, after) {
 		t.Error("the upgrade changed agent.yaml, the serving pair or the CA")
 	}
 	if n := ep.used.Load(); n != 1 {
 		t.Errorf("%d enrollments, want 1", n)
 	}
+	checkEnrolled(t, paths)
 	if next := checkProcess(t, p); next == pid {
 		t.Errorf("the upgrade did not restart the agent (pid %d)", pid)
 	}
@@ -91,21 +108,76 @@ func TestServiceRoundTrip(t *testing.T) {
 	}
 	t.Logf("status:\n%s", status.String())
 
-	// Uninstall, keeping the state.
-	if err := Uninstall(ctx, p, UninstallOptions{Paths: paths, Out: testWriter{t}}); err != nil {
-		t.Fatalf("uninstall: %v", err)
-	}
+	// Uninstalling the MSI removes the service, the binary, the Event Log
+	// source and (through unenroll --keep-state) the machine setup, and
+	// keeps the state.
+	msiexec(t, "/x", upgrade)
 	checkRemoved(t, p)
 	if _, err := os.Stat(paths.Serving()); err != nil {
 		t.Errorf("state not kept: %v", err)
 	}
-	// Again with --remove-state: idempotent, and the state goes too.
-	if err := Uninstall(ctx, p, UninstallOptions{Paths: paths, RemoveState: true, Out: testWriter{t}}); err != nil {
-		t.Fatalf("uninstall --remove-state: %v", err)
+	// Unenroll removes the state too, without the service.
+	if err := Unenroll(ctx, p, UnenrollOptions{Paths: paths, Out: testWriter{t}}); err != nil {
+		t.Fatalf("unenroll: %v", err)
 	}
 	checkRemoved(t, p)
 	if _, err := os.Stat(paths.State); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("%s: %v, want removed", paths.State, err)
+	}
+}
+
+// msiexec runs msiexec quietly with a verbose log, which it prints when
+// msiexec fails.
+func msiexec(t *testing.T, op, msi string) {
+	t.Helper()
+	log := filepath.Join(t.TempDir(), "msiexec.log")
+	out, err := exec.Command("msiexec", op, msi, "/qn", "/norestart", "/l*v", log).CombinedOutput()
+	if err != nil {
+		data, _ := os.ReadFile(log)
+		t.Fatalf("msiexec %s %s: %v\n%s\n%s", op, msi, err, out, utf16Log(data))
+	}
+}
+
+// utf16Log decodes msiexec's log, which is UTF-16LE.
+func utf16Log(b []byte) string {
+	if len(b) < 2 {
+		return string(b)
+	}
+	u := make([]uint16, 0, len(b)/2)
+	for i := 0; i+1 < len(b); i += 2 {
+		u = append(u, uint16(b[i])|uint16(b[i+1])<<8)
+	}
+	return windows.UTF16ToString(u)
+}
+
+// checkStoppedCleanly waits until the freshly installed service, which
+// finds no agent.yaml, has stopped with exit code 0, and checks that
+// recovery does not restart it (the first restart would follow after 5 s).
+func checkStoppedCleanly(t *testing.T) {
+	t.Helper()
+	query := func() (svc.Status, error) {
+		var q svc.Status
+		err := withService(func(_ *mgr.Mgr, s *mgr.Service) error {
+			if s == nil {
+				return errors.New("not installed")
+			}
+			var err error
+			q, err = s.Query()
+			return err
+		})
+		return q, err
+	}
+	err := waitUntil(context.Background(), agent.SystemClock(), time.Minute, "the unenrolled service to stop", func() (bool, error) {
+		q, err := query()
+		return err == nil && q.State == svc.Stopped, err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(10 * time.Second)
+	q, err := query()
+	if err != nil || q.State != svc.Stopped || q.Win32ExitCode != 0 || q.ServiceSpecificExitCode != 0 {
+		t.Errorf("unenrolled service: %+v, %v; want stopped with exit code 0", q, err)
 	}
 }
 
@@ -135,27 +207,26 @@ func requireCleanMachine(t *testing.T) {
 	}
 }
 
-// buildBinary builds cmd/hvmc into a temporary directory.
-func buildBinary(t *testing.T) string {
+// stageMock copies the mock Hyper-V module and the host fixture to a
+// directory the service account can read (once), and points the service at
+// them through its Environment value (test only).
+func stageMock(t *testing.T, copyFiles bool) {
 	t.Helper()
-	bin := filepath.Join(t.TempDir(), "hvmc.exe")
-	cmd := exec.Command("go", "build", "-o", bin, "github.com/actions-fyi/hvmc/cmd/hvmc")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("go build: %v\n%s", err, out)
+	dir := filepath.Join(os.Getenv("ProgramData"), "hvmc-servicetest")
+	if copyFiles {
+		if err := os.Mkdir(dir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.RemoveAll(dir) })
+		copyMock(t, dir)
 	}
-	return bin
+	setServiceEnvironment(t, dir)
 }
 
-// stageMock copies the mock Hyper-V module and the host fixture to a
-// directory the service account can read, and points the service at them
-// through its Environment value (test only).
-func stageMock(t *testing.T) {
+// copyMock copies the mock and the fixture into dir, readable by the
+// service account.
+func copyMock(t *testing.T, dir string) {
 	t.Helper()
-	dir, err := os.MkdirTemp(os.Getenv("ProgramData"), "hvmc-servicetest-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	src := filepath.Join("..", "host", "testdata")
 	for from, to := range map[string]string{
 		filepath.Join(src, "mock", "Hyper-V", "Hyper-V.psm1"): filepath.Join(dir, "mock", "Hyper-V", "Hyper-V.psm1"),
@@ -174,6 +245,10 @@ func stageMock(t *testing.T) {
 		}
 	}
 	setDACL(t, dir, "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;"+fileacl.ServiceSID(ServiceName)+")")
+}
+
+func setServiceEnvironment(t *testing.T, dir string) {
+	t.Helper()
 	// SCM keeps a service's environment in the REG_MULTI_SZ value
 	// Environment of its registry key and applies it at the next start;
 	// neither the Win32 service API nor x/sys/windows/svc/mgr has a setter
@@ -207,7 +282,7 @@ func setDACL(t *testing.T, path, sddl string) {
 	}
 }
 
-// roundTrip installs the host agent the way the machine allows.
+// roundTrip enrolls the host agent the way the machine allows.
 type roundTrip struct {
 	t      *testing.T
 	p      Platform
@@ -215,45 +290,67 @@ type roundTrip struct {
 	staged bool
 }
 
-// install runs Install and checks what it configured. Where vmms cannot
-// run, Install must fail on the start with the vmms dependency; the
-// fallback then clears the dependency, stages the mock and starts the
-// service.
-func (r *roundTrip) install(o InstallOptions) {
+// enroll runs Enroll. Where vmms cannot run, the service's start must fail
+// with the vmms dependency; the fallback then runs the agent on the mock.
+func (r *roundTrip) enroll(o EnrollOptions) {
 	t := r.t
 	t.Helper()
-	err := Install(context.Background(), r.p, o)
-	checkInstalled(t, r.p, o.Paths)
+	err := Enroll(context.Background(), r.p, o)
 	if r.vmms {
 		if err != nil {
-			t.Fatalf("install: %v", err)
+			t.Fatalf("enroll: %v", err)
 		}
 		return
 	}
 	if !errors.Is(err, windows.ERROR_SERVICE_DEPENDENCY_FAIL) {
-		t.Fatalf("install without a running vmms: %v, want the dependency failure", err)
+		t.Fatalf("enroll without a running vmms: %v, want the dependency failure", err)
 	}
-	t.Logf("fallback: install failed on the vmms dependency as expected (%v); clearing it and using the mock", err)
-	err = withService(func(_ *mgr.Mgr, s *mgr.Service) error { return setDependencies(s.Handle, nil) })
+	t.Logf("fallback: the start failed on the vmms dependency as expected (%v); clearing it and using the mock", err)
+	r.startOnMock(o.Paths)
+}
+
+// afterUpgrade waits until the service the upgrade started serves; the
+// fallback first runs it on the mock again, because the upgrade
+// registered the service anew.
+func (r *roundTrip) afterUpgrade(paths agent.Paths) {
+	r.t.Helper()
+	if !r.vmms {
+		r.startOnMock(paths)
+		return
+	}
+	r.waitReady(paths)
+}
+
+// startOnMock clears the vmms dependency, points the service at the mock
+// Hyper-V module and starts it.
+func (r *roundTrip) startOnMock(paths agent.Paths) {
+	t := r.t
+	t.Helper()
+	ctx := context.Background()
+	if err := r.p.StopService(ctx); err != nil {
+		t.Fatal(err)
+	}
+	err := withService(func(_ *mgr.Mgr, s *mgr.Service) error { return setDependencies(s.Handle, nil) })
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !r.staged {
-		stageMock(t)
-		r.staged = true
-	}
-	ctx := context.Background()
+	stageMock(t, !r.staged)
+	r.staged = true
 	if err := r.p.StartService(ctx); err != nil {
 		t.Fatalf("start: %v", err)
 	}
-	cfg, err := agent.LoadConfig(o.Paths.Config)
+	r.waitReady(paths)
+}
+
+func (r *roundTrip) waitReady(paths agent.Paths) {
+	t := r.t
+	t.Helper()
+	cfg, err := agent.LoadConfig(paths.Config)
 	if err != nil {
 		t.Fatal(err)
 	}
-	o.Clock = agent.SystemClock()
-	o.HTTP = &http.Client{Timeout: 5 * time.Second}
-	o.ReadyTimeout = DefaultReadyTimeout
-	if err := waitReady(ctx, r.p, o, cfg, &printer{w: testWriter{t}}); err != nil {
+	o := EnrollOptions{Clock: agent.SystemClock(), HTTP: &http.Client{Timeout: 5 * time.Second}, ReadyTimeout: DefaultReadyTimeout}
+	if err := waitReady(context.Background(), r.p, o, cfg, &printer{w: testWriter{t}}); err != nil {
 		t.Fatalf("ready: %v", err)
 	}
 }
@@ -288,11 +385,23 @@ func vmmsRuns(t *testing.T) bool {
 	return true
 }
 
-// checkInstalled checks the service's configuration, the ACLs, the group,
-// the firewall rules and the Event Log source.
-func checkInstalled(t *testing.T, p Platform, paths agent.Paths) {
+// checkPackaged checks what the MSI installed: the binary, the service's
+// configuration and the Event Log source.
+func checkPackaged(t *testing.T) {
 	t.Helper()
-	checkServiceConfig(t, p)
+	if _, err := os.Stat(binaryPath()); err != nil {
+		t.Errorf("binary: %v", err)
+	}
+	checkServiceConfig(t)
+	if ok, err := eventSourceExists(); err != nil || !ok {
+		t.Errorf("Event Log source %s: %v, %v", agent.EventSource, ok, err)
+	}
+}
+
+// checkEnrolled checks what enroll set up: the ACLs, the group and the
+// firewall rules.
+func checkEnrolled(t *testing.T, paths agent.Paths) {
+	t.Helper()
 	sid := fileacl.ServiceSID(ServiceName)
 	for path, want := range map[string]string{
 		paths.State:  "(A;OICI;0x1301bf;;;" + sid + ")",
@@ -311,18 +420,31 @@ func checkInstalled(t *testing.T, p Platform, paths agent.Paths) {
 	}
 	rules := firewallRulesOnMachine(t)
 	want := []string{
-		"hvmc-agent-grpc 9443 " + p.BinaryPath() + " hvmc-agent Any",
-		"hvmc-agent-health 9090 " + p.BinaryPath() + " hvmc-agent Any",
+		"hvmc-agent-grpc 9443 " + binaryPath() + " hvmc-agent Any",
+		"hvmc-agent-health 9090 " + binaryPath() + " hvmc-agent Any",
 	}
 	if !slices.Equal(rules, want) {
 		t.Errorf("firewall rules\n got %q\nwant %q", rules, want)
 	}
-	if ok, err := eventSourceExists(); err != nil || !ok {
-		t.Errorf("Event Log source %s: %v, %v", agent.EventSource, ok, err)
-	}
 }
 
-func checkServiceConfig(t *testing.T, p Platform) {
+func binaryPath() string { return (&winPlatform{}).BinaryPath() }
+
+// eventSourceExists reports whether the Event Log source is registered.
+func eventSourceExists() (bool, error) {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE,
+		`SYSTEM\CurrentControlSet\Services\EventLog\Application\`+agent.EventSource, registry.QUERY_VALUE)
+	if errors.Is(err, registry.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	_ = k.Close()
+	return true, nil
+}
+
+func checkServiceConfig(t *testing.T) {
 	t.Helper()
 	err := withService(func(_ *mgr.Mgr, s *mgr.Service) error {
 		if s == nil {
@@ -332,9 +454,17 @@ func checkServiceConfig(t *testing.T, p Platform) {
 		if err != nil {
 			return err
 		}
+		hyperV, err := serviceExists(VMMS)
+		if err != nil {
+			return err
+		}
+		var deps []string
+		if hyperV {
+			deps = []string{VMMS}
+		}
 		if c.ServiceStartName != ServiceAccount || c.StartType != mgr.StartAutomatic || !c.DelayedAutoStart ||
-			!slices.Equal(c.Dependencies, []string{VMMS}) || c.SidType != windows.SERVICE_SID_TYPE_UNRESTRICTED ||
-			c.DisplayName != DisplayName || c.BinaryPathName != `"`+p.BinaryPath()+`" agent run` {
+			!slices.Equal(c.Dependencies, deps) || c.SidType != windows.SERVICE_SID_TYPE_UNRESTRICTED ||
+			c.DisplayName != DisplayName || c.BinaryPathName != `"`+binaryPath()+`" agent run` {
 			t.Errorf("service config %+v", c)
 		}
 		if got := preshutdownTimeout(t, s.Handle); got != 30*time.Second {
@@ -452,7 +582,8 @@ func waitRestart(t *testing.T, p Platform, old uint32) uint32 {
 	return pid
 }
 
-// checkRemoved checks that uninstall left nothing behind but the state.
+// checkRemoved checks that the MSI's uninstall left nothing behind but the
+// state.
 func checkRemoved(t *testing.T, p Platform) {
 	t.Helper()
 	if state, _, err := p.ServiceState(); err != nil || state != NotInstalled {
@@ -467,8 +598,8 @@ func checkRemoved(t *testing.T, p Platform) {
 	if ok, err := eventSourceExists(); err != nil || ok {
 		t.Errorf("Event Log source left: %v, %v", ok, err)
 	}
-	if _, err := os.Stat(filepath.Dir(p.BinaryPath())); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("%s: %v, want removed", filepath.Dir(p.BinaryPath()), err)
+	if _, err := os.Stat(filepath.Dir(binaryPath())); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("%s: %v, want removed", filepath.Dir(binaryPath()), err)
 	}
 }
 
@@ -534,7 +665,7 @@ func firewallRulesOnMachine(t *testing.T) []string {
 		t.Fatalf("list firewall rules: %v\n%s", err, out)
 	}
 	var rules []string
-	for _, l := range strings.Split(string(bytes.TrimSpace(out)), "\n") {
+	for l := range strings.SplitSeq(string(bytes.TrimSpace(out)), "\n") {
 		if l = strings.TrimSpace(l); l != "" {
 			rules = append(rules, l)
 		}

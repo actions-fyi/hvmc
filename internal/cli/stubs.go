@@ -25,10 +25,10 @@ func stub(use, short string) *cobra.Command {
 func newAgentCommand(e env) *cobra.Command {
 	return group("agent", "Run and manage a host or guest agent",
 		newAgentRunCommand(),
-		newAgentInstallCommand(e),
-		newAgentUninstallCommand(e),
 		newAgentEnrollCommand(e),
+		newAgentUnenrollCommand(e),
 		newAgentStatusCommand(e),
+		newAgentConfigureServiceCommand(e),
 		group("policy", "Manage the host agent's local write policy",
 			newAgentPolicySyncCommand(),
 		),
