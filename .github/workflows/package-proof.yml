@@ -1,0 +1,23 @@
+name: Package Proof
+# Temporary: runs the shared package checks from their unreleased branch, to prove them on this
+# pull request before they are released. Removed before the pull request is ready.
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  deb:
+    name: Deb
+    permissions:
+      contents: read
+    uses: actions-fyi/shared-workflows/.github/workflows/_deb-test.yml@3aa072410fc4a5cf09886686676567f1fcdd7971
+    with:
+      commands: ./cmd/hvmc
+  msi:
+    name: MSI
+    permissions:
+      contents: read
+    uses: actions-fyi/shared-workflows/.github/workflows/_msi-test.yml@3aa072410fc4a5cf09886686676567f1fcdd7971
+    with:
+      commands: ./cmd/hvmc
