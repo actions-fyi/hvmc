@@ -73,19 +73,6 @@ remotes:
         contents: read
         actions: read
         id-token: write
-  actions-fyi/shared-workflows/.github/workflows/_deb-test.yml@3ce70b0a5586b906c65dfba792ce84b1a10a1853:
-    sha: 3ce70b0a5586b906c65dfba792ce84b1a10a1853
-    kind: workflow
-    inputs:
-      commands:
-        type: string
-        default: ''
-    jobPermissions:
-      build:
-        contents: read
-      install: {}
-      servicetest:
-        contents: read
   actions-fyi/shared-workflows/.github/workflows/_distribute.yml@v12.0.0:
     sha: ca21113d3e24bdea6add410100d5ffa9637ae090
     kind: workflow
@@ -278,19 +265,6 @@ remotes:
     jobPermissions:
       rerun:
         actions: write
-  actions-fyi/shared-workflows/.github/workflows/_msi-test.yml@3ce70b0a5586b906c65dfba792ce84b1a10a1853:
-    sha: 3ce70b0a5586b906c65dfba792ce84b1a10a1853
-    kind: workflow
-    inputs:
-      commands:
-        type: string
-        default: ''
-    jobPermissions:
-      build:
-        contents: read
-      install: {}
-      servicetest:
-        contents: read
   actions-fyi/shared-workflows/.github/workflows/_pr-metadata.yml@v12.0.0:
     sha: ca21113d3e24bdea6add410100d5ffa9637ae090
     kind: workflow
