@@ -26,7 +26,7 @@ jobs:
       attestations: read # Read the attestations
       packages: write # Tag the image
       id-token: write # Request the OIDC tokens that OpenBao's release-signing and apt-repo roles check
-    uses: actions-fyi/shared-workflows/.github/workflows/_distribute.yml@v11.0.0
+    uses: actions-fyi/shared-workflows/.github/workflows/_distribute.yml@v12.0.0
     secrets:
       CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
       CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
