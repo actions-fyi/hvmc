@@ -33,7 +33,7 @@ The Windows MSI (`packaging/msi`) is built with WiX through the .NET SDK, on Win
 
 ```powershell
 go build -o hvmc.exe ./cmd/hvmc
-dotnet build packaging/msi/hvmc.wixproj -c Release -p:ProductVersion=0.0.1 -p:HvmcExe=$PWD\hvmc.exe
+dotnet build packaging/msi/hvmc.wixproj -c Release -p:ProductVersion=0.0.1 -p:BinariesDir=$PWD
 ```
 
 The Windows service round trip (`internal/agent/svc`) installs the MSI, enrolls, upgrades to a

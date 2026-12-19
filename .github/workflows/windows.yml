@@ -34,11 +34,12 @@ jobs:
         # major upgrade.
         shell: pwsh
         run: |
-          go build -o "$env:RUNNER_TEMP\hvmc.exe" ./cmd/hvmc
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\bin" | Out-Null
+          go build -o "$env:RUNNER_TEMP\bin\hvmc.exe" ./cmd/hvmc
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           foreach ($v in '0.0.1', '0.0.2') {
             dotnet build packaging/msi/hvmc.wixproj -c Release --no-incremental -o "$env:RUNNER_TEMP\msi-$v" `
-              "-p:ProductVersion=$v" "-p:HvmcExe=$env:RUNNER_TEMP\hvmc.exe"
+              "-p:ProductVersion=$v" "-p:BinariesDir=$env:RUNNER_TEMP\bin"
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
       - name: Service round trip (installs the MSI, enrolls, upgrades and uninstalls)
