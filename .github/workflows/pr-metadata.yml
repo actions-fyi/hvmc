@@ -43,7 +43,7 @@ jobs:
       id-token: write # Log in to OpenBao for Prompt Guard
       issues: write # Read the repository's labels, label the pull request, and escalate a flag
       pull-requests: write # Read the pull request; apply the title, labels and description
-    uses: actions-fyi/shared-workflows/.github/workflows/_pr-metadata.yml@v10.0.2
+    uses: actions-fyi/shared-workflows/.github/workflows/_pr-metadata.yml@v11.0.0
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       PROMPT_GUARD_CLIENT_ID: ${{ secrets.PROMPT_GUARD_CLIENT_ID }}
@@ -61,7 +61,7 @@ jobs:
     # What the rerun job of _metadata-rerun.yml declares; a called job can't get more.
     permissions:
       actions: write # Read the relay run's jobs; re-run the Lint Metadata runs
-    uses: actions-fyi/shared-workflows/.github/workflows/_metadata-rerun.yml@v10.0.2
+    uses: actions-fyi/shared-workflows/.github/workflows/_metadata-rerun.yml@v11.0.0
 
   labels:
     name: Labels
@@ -75,7 +75,7 @@ jobs:
     permissions:
       issues: write # Read the repository's labels; add and remove labels
       pull-requests: write # Read the pull request; label it
-    uses: actions-fyi/shared-workflows/.github/workflows/_title-labels.yml@v10.0.2
+    uses: actions-fyi/shared-workflows/.github/workflows/_title-labels.yml@v11.0.0
 
   level:
     name: Title Level
@@ -96,7 +96,7 @@ jobs:
       id-token: write # Log in to OpenBao for Prompt Guard
       issues: write # Escalate a flag; add and remove labels
       pull-requests: write # Read the pull request; apply the title; label it
-    uses: actions-fyi/shared-workflows/.github/workflows/_title-level.yml@v10.0.2
+    uses: actions-fyi/shared-workflows/.github/workflows/_title-level.yml@v11.0.0
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       PROMPT_GUARD_CLIENT_ID: ${{ secrets.PROMPT_GUARD_CLIENT_ID }}
