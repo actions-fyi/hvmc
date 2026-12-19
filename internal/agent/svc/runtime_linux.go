@@ -36,7 +36,7 @@ func RunService(log *slog.Logger, _ agent.Clock, build BuildFunc) error {
 	return runNotify(ctx, log, build, sdNotify)
 }
 
-// testHooks lets a test-only build (tag servicetesthooks) wrap the hooks;
+// testHooks lets a test-only build (tag servicetest) wrap the hooks;
 // every other build leaves them as they are.
 var testHooks = func(h Hooks) Hooks { return h }
 

@@ -7,10 +7,10 @@ package svc
 // in-process enrollment endpoint. It changes the machine (Program Files,
 // ProgramData, the service, Hyper-V Administrators, the firewall, the
 // Event Log), so it is built only with the servicetest tag, which the
-// Windows CI job sets in its own step; it needs an elevated administrator
+// org's Test MSI Install check sets; it needs an elevated administrator
 // on a machine without hvmc and fails, rather than skips, elsewhere.
 //
-// HVMC_SERVICETEST_MSI and HVMC_SERVICETEST_MSI_UPGRADE are two builds of
+// SERVICETEST_MSI and SERVICETEST_MSI_UPGRADE are two builds of
 // the MSI from packaging/msi, the second with a higher version.
 //
 // Where vmms runs, the agent runs as installed, on the machine's Hyper-V.
@@ -45,9 +45,9 @@ import (
 
 func TestServiceRoundTrip(t *testing.T) {
 	requireCleanMachine(t)
-	msi, upgrade := os.Getenv("HVMC_SERVICETEST_MSI"), os.Getenv("HVMC_SERVICETEST_MSI_UPGRADE")
+	msi, upgrade := os.Getenv("SERVICETEST_MSI"), os.Getenv("SERVICETEST_MSI_UPGRADE")
 	if msi == "" || upgrade == "" {
-		t.Fatal("set HVMC_SERVICETEST_MSI and HVMC_SERVICETEST_MSI_UPGRADE to two builds of packaging/msi")
+		t.Fatal("set SERVICETEST_MSI and SERVICETEST_MSI_UPGRADE to two builds of packaging/msi")
 	}
 	paths := agent.DefaultPaths()
 	p, err := NewPlatform(agent.SystemClock())

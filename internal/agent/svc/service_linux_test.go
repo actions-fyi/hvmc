@@ -7,14 +7,14 @@ package svc
 // enrollment endpoint, check Type=notify readiness and a watchdog restart
 // of a hung agent, enroll again, upgrade the package, remove it and purge
 // it. It changes the machine (/usr/bin, /etc/hvmc, /var/lib/hvmc, the unit,
-// ufw), so it is built only with the servicetest tag, which its CI job
-// sets; it needs root and systemd as PID 1 on a machine without hvmc and
-// fails, rather than skips, elsewhere.
+// ufw), so it is built only with the servicetest tag, which the org's
+// Test Deb Install check sets; it needs root and systemd as PID 1 on a
+// machine without hvmc and fails, rather than skips, elsewhere.
 //
-// HVMC_SERVICETEST_DEB and HVMC_SERVICETEST_DEB_UPGRADE are two builds of
+// SERVICETEST_DEB and SERVICETEST_DEB_UPGRADE are two builds of
 // packaging/nfpm.yaml, the second with a higher version, of an hvmc binary
-// built with the servicetesthooks tag: its hooks hang the main loop or
-// hold back READY=1 when a drop-in of the test sets their variables
+// built with the servicetest tag: its hooks hang the main loop or hold
+// back READY=1 when a drop-in of the test sets their variables
 // (hooks_servicetest_linux.go). No other build has them.
 
 import (
@@ -40,9 +40,9 @@ const dropInDir = "/etc/systemd/system/" + UnitName + ".d"
 
 func TestServiceRoundTrip(t *testing.T) {
 	requireCleanMachine(t)
-	deb, upgrade := os.Getenv("HVMC_SERVICETEST_DEB"), os.Getenv("HVMC_SERVICETEST_DEB_UPGRADE")
+	deb, upgrade := os.Getenv("SERVICETEST_DEB"), os.Getenv("SERVICETEST_DEB_UPGRADE")
 	if deb == "" || upgrade == "" {
-		t.Fatal("set HVMC_SERVICETEST_DEB and HVMC_SERVICETEST_DEB_UPGRADE to two builds of packaging/nfpm.yaml")
+		t.Fatal("set SERVICETEST_DEB and SERVICETEST_DEB_UPGRADE to two builds of packaging/nfpm.yaml")
 	}
 	paths := agent.DefaultPaths()
 	pl, err := NewPlatform(agent.SystemClock())

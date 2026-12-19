@@ -1,11 +1,11 @@
-//go:build linux && servicetesthooks
+//go:build linux && servicetest
 
 package svc
 
 // Test-only hooks for the systemd round trip (service_linux_test.go). This
-// file is compiled only into the hvmc binary the round trip builds with the
-// servicetesthooks tag; no other build can hang or hold back its readiness,
-// whatever its environment.
+// file is compiled only into a binary built with the servicetest tag, as
+// the org's Test Deb Install check builds the packaged one; no other build
+// can hang or hold back its readiness, whatever its environment.
 //
 //   - HVMC_SERVICETEST_HANG=1 hangs the main loop at its third tick, after
 //     the agent has reported ready, so the systemd watchdog restarts it.
