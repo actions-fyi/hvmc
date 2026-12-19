@@ -11,13 +11,13 @@ jobs:
     name: Deb
     permissions:
       contents: read
-    uses: actions-fyi/shared-workflows/.github/workflows/_deb-test.yml@3aa072410fc4a5cf09886686676567f1fcdd7971
+    uses: actions-fyi/shared-workflows/.github/workflows/_deb-test.yml@33966314cf4ccf2346fd49a5fa822022fabda98c
     with:
       commands: ./cmd/hvmc
   msi:
     name: MSI
     permissions:
       contents: read
-    uses: actions-fyi/shared-workflows/.github/workflows/_msi-test.yml@3aa072410fc4a5cf09886686676567f1fcdd7971
+    uses: actions-fyi/shared-workflows/.github/workflows/_msi-test.yml@33966314cf4ccf2346fd49a5fa822022fabda98c
     with:
       commands: ./cmd/hvmc
