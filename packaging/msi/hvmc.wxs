@@ -29,7 +29,7 @@
 
     <Feature Id="Agent" Title="hvmc">
       <Component Id="Agent" Directory="INSTALLFOLDER" Bitness="always64">
-        <File Id="hvmc.exe" Name="hvmc.exe" Source="$(var.HvmcExe)" KeyPath="yes" />
+        <File Id="hvmc.exe" Name="hvmc.exe" Source="$(var.BinariesDir)\hvmc.exe" KeyPath="yes" />
         <ServiceInstall Name="hvmc-agent" DisplayName="Hyper-V Memory Coordinator Agent"
             Description="Serves the hvmc coordinator's gRPC API for this machine (host or guest agent)."
             Type="ownProcess" Start="auto" ErrorControl="normal" Account="NT SERVICE\hvmc-agent"
