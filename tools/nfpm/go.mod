@@ -1,5 +1,5 @@
-// nfpm, which packages the Debian package (packaging/nfpm.yaml) for the
-// systemd round trip (.github/workflows/systemd.yml). It has a module of its
+// nfpm, which packages the Debian package (packaging/nfpm.yaml) for the local
+// systemd round trip in README.md. It has a module of its
 // own because its dependencies conflict with tools/go.mod's. Run it with
 // `go tool -modfile=tools/nfpm/go.mod nfpm`.
 module github.com/actions-fyi/hvmc/tools/nfpm
