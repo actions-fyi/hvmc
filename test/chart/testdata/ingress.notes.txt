@@ -23,7 +23,7 @@ The coordinator applies HostConfig "default" from ConfigMap hvmc-hostconfig
    == Host agent "host" on hyperv-01.example.com (Windows, elevated PowerShell)
    token: kubectl -n hvmc get secret hvmc-bootstrap-host -o go-template='{{.data.token | base64decode}}'
 
-     Invoke-WebRequest -Uri https://github.com/matfax/hvmc/releases/download/v0.0.0-dev/hvmc_0.0.0-dev_windows_amd64.msi -OutFile hvmc.msi
+     Invoke-WebRequest -Uri https://github.com/actions-fyi/hvmc/releases/download/v0.0.0-dev/hvmc_0.0.0-dev_windows_amd64.msi -OutFile hvmc.msi
      Start-Process msiexec -ArgumentList '/i', 'hvmc.msi', '/qn' -Wait
      & "$env:ProgramFiles\hvmc\hvmc.exe" agent enroll --role host --agent host --enroll https://hvmc.example.com/v1/enroll --token <token> --ca-sha256 <fingerprint>
 
@@ -38,21 +38,21 @@ The coordinator applies HostConfig "default" from ConfigMap hvmc-hostconfig
    == Guest agent "windows-node-1" on windows-node-1 (Windows, elevated PowerShell)
    token: kubectl -n hvmc get secret hvmc-bootstrap-windows-node-1 -o go-template='{{.data.token | base64decode}}'
 
-     Invoke-WebRequest -Uri https://github.com/matfax/hvmc/releases/download/v0.0.0-dev/hvmc_0.0.0-dev_windows_amd64.msi -OutFile hvmc.msi
+     Invoke-WebRequest -Uri https://github.com/actions-fyi/hvmc/releases/download/v0.0.0-dev/hvmc_0.0.0-dev_windows_amd64.msi -OutFile hvmc.msi
      Start-Process msiexec -ArgumentList '/i', 'hvmc.msi', '/qn' -Wait
      & "$env:ProgramFiles\hvmc\hvmc.exe" agent enroll --role guest --agent windows-node-1 --enroll https://hvmc.example.com/v1/enroll --token <token> --ca-sha256 <fingerprint>
 
    == Guest agent "docker-host-1" on docker-host-1.example.com (Windows, elevated PowerShell)
    token: kubectl -n hvmc get secret hvmc-bootstrap-docker-host-1 -o go-template='{{.data.token | base64decode}}'
 
-     Invoke-WebRequest -Uri https://github.com/matfax/hvmc/releases/download/v0.0.0-dev/hvmc_0.0.0-dev_windows_amd64.msi -OutFile hvmc.msi
+     Invoke-WebRequest -Uri https://github.com/actions-fyi/hvmc/releases/download/v0.0.0-dev/hvmc_0.0.0-dev_windows_amd64.msi -OutFile hvmc.msi
      Start-Process msiexec -ArgumentList '/i', 'hvmc.msi', '/qn' -Wait
      & "$env:ProgramFiles\hvmc\hvmc.exe" agent enroll --role guest --agent docker-host-1 --enroll https://hvmc.example.com/v1/enroll --token <token> --ca-sha256 <fingerprint>
 
    == Guest agent "probe-1" on probe-1.example.com (Windows, elevated PowerShell)
    token: kubectl -n hvmc get secret hvmc-bootstrap-probe-1 -o go-template='{{.data.token | base64decode}}'
 
-     Invoke-WebRequest -Uri https://github.com/matfax/hvmc/releases/download/v0.0.0-dev/hvmc_0.0.0-dev_windows_amd64.msi -OutFile hvmc.msi
+     Invoke-WebRequest -Uri https://github.com/actions-fyi/hvmc/releases/download/v0.0.0-dev/hvmc_0.0.0-dev_windows_amd64.msi -OutFile hvmc.msi
      Start-Process msiexec -ArgumentList '/i', 'hvmc.msi', '/qn' -Wait
      & "$env:ProgramFiles\hvmc\hvmc.exe" agent enroll --role guest --agent probe-1 --enroll https://hvmc.example.com/v1/enroll --token <token> --ca-sha256 <fingerprint>
 
