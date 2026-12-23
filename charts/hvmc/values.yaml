@@ -4,7 +4,7 @@
 
 image:
   # Coordinator image (built with ko: distroless, non-root).
-  repository: docker.io/matfax/hvmc
+  repository: ghcr.io/actions-fyi/hvmc/hvmc
   # Image tag; empty uses the chart's appVersion.
   tag: ""
   # Image digest (sha256:...); when set it pins the image instead of the tag.

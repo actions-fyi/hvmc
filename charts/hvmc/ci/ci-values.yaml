@@ -1,5 +1,11 @@
 # Values for ct lint (and later ct install): a host with every kind of VM
 # from DESIGN §5, enrollment through an Ingress with TLS.
+
+image:
+  # A published release: the default tag, the chart's appVersion, is 0.0.0-dev
+  # in the repository, and no image has that tag.
+  tag: v0.1.0-rc.5
+
 hostConfig:
   agents:
     - name: host
