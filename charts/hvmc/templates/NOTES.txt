@@ -1,6 +1,6 @@
 {{- $ns := .Release.Namespace -}}
 {{- $version := include "hvmc.version" . -}}
-{{- $release := printf "https://github.com/matfax/hvmc/releases/download/v%s" $version -}}
+{{- $release := printf "https://github.com/actions-fyi/hvmc/releases/download/v%s" $version -}}
 {{- $enroll := include "hvmc.enrollURL" . -}}
 {{- $suite := ternary "prerelease" "stable" (contains "-" $version) -}}
 {{- $ing := .Values.facade.ingress -}}

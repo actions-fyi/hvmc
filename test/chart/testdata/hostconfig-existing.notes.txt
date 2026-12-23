@@ -26,7 +26,7 @@ HostConfig "default" is managed outside the chart (hostConfig.existing=true).
    guest agent per VM):
 
    token:   kubectl -n hvmc get secret hvmc-bootstrap-<name> -o go-template='{{.data.token | base64decode}}'
-   Windows: https://github.com/matfax/hvmc/releases/download/v0.0.0-dev/hvmc_0.0.0-dev_windows_amd64.msi
+   Windows: https://github.com/actions-fyi/hvmc/releases/download/v0.0.0-dev/hvmc_0.0.0-dev_windows_amd64.msi
             msiexec /i hvmc_0.0.0-dev_windows_amd64.msi /qn
             & "$env:ProgramFiles\hvmc\hvmc.exe" agent enroll --role host|guest --agent <name> --enroll http://hvmc.example.com/v1/enroll --token <token> --ca-sha256 <fingerprint>
    Linux:   package hvmc from https://apt.actions.fyi (suite prerelease, key /actions-fyi.asc)

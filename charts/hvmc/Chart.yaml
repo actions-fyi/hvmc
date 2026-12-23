@@ -11,9 +11,9 @@ appVersion: "0.0.0-dev"
 # Admission webhook matchConditions need Kubernetes 1.30 (DESIGN §1). The
 # "-0" suffix also admits distribution versions such as v1.30.4-gke.100.
 kubeVersion: ">=1.30.0-0"
-home: https://github.com/matfax/hvmc
+home: https://github.com/actions-fyi/hvmc
 sources:
-  - https://github.com/matfax/hvmc
+  - https://github.com/actions-fyi/hvmc
 keywords:
   - hyper-v
   - memory
