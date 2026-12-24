@@ -252,6 +252,24 @@ remotes:
     jobPermissions:
       fix:
         contents: read
+  actions-fyi/shared-workflows/.github/workflows/_helm-release.yml@v12.3.0:
+    sha: fc5e3270c03a21e1861886a50c5dc88a344bab7f
+    kind: workflow
+    inputs:
+      chart-dirs:
+        type: string
+        default: charts
+      app-version:
+        type: boolean
+        default: true
+    jobPermissions:
+      charts:
+        contents: read
+      chart:
+        contents: read
+        packages: write
+        id-token: write
+        attestations: write
   actions-fyi/shared-workflows/.github/workflows/_label-sync.yml@v12.3.0:
     sha: fc5e3270c03a21e1861886a50c5dc88a344bab7f
     kind: workflow

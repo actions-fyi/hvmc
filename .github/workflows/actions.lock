@@ -22,6 +22,7 @@ workflows:
     '.github/workflows/go-release.yml': []
     '.github/workflows/go.yml': []
     '.github/workflows/gofix.yml': []
+    '.github/workflows/helm-release.yml': []
     '.github/workflows/image.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-go@v7.1.0'
