@@ -19,4 +19,4 @@ jobs:
     if: github.repository_owner == 'actions-fyi'
     # The relay job of _title-edit.yml needs no permissions.
     permissions: {}
-    uses: actions-fyi/shared-workflows/.github/workflows/_title-edit.yml@v12.3.0
+    uses: actions-fyi/shared-workflows/.github/workflows/_title-edit.yml@v12.3.1
