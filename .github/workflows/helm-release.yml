@@ -1,0 +1,23 @@
+name: Helm Release
+# A workflow template of actions-fyi/.github: a repository with Helm charts in charts/ adds it from
+# Actions > New workflow. When the release manager publishes a release, it packages every chart with
+# the tag's version, pushes it to oci://ghcr.io/actions-fyi/charts/<chart>, and attests it there.
+# The jobs live in _helm-release.yml of actions-fyi/shared-workflows; see there.
+#
+# The first push creates the chart's package, with the visibility of the repository it comes from.
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  helm:
+    name: Helm
+    # What the jobs of _helm-release.yml declare; a called job can't get more.
+    permissions:
+      contents: read # Compare the tag with the default branch, and check the charts out
+      packages: write # Push the charts to the GitHub Container Registry
+      id-token: write # Sign the attestations
+      attestations: write # Store the attestations
+    uses: actions-fyi/shared-workflows/.github/workflows/_helm-release.yml@v12.3.0
