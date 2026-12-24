@@ -46,4 +46,4 @@ jobs:
       contents: read # Let the egress firewall read its policy
       pull-requests: read # Find the pull request of the run
       security-events: write # Upload the results to code scanning
-    uses: actions-fyi/shared-workflows/.github/workflows/_vulncheck-upload.yml@v12.3.0
+    uses: actions-fyi/shared-workflows/.github/workflows/_vulncheck-upload.yml@v12.3.1
