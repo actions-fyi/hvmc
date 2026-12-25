@@ -20,4 +20,4 @@ jobs:
       packages: write # Push the charts to the GitHub Container Registry
       id-token: write # Sign the attestations
       attestations: write # Store the attestations
-    uses: actions-fyi/shared-workflows/.github/workflows/_helm-release.yml@v12.3.1
+    uses: actions-fyi/shared-workflows/.github/workflows/_helm-release.yml@v13.0.0
