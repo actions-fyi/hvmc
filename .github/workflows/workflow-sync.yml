@@ -17,8 +17,9 @@ name: Sync
 # more.
 #
 # In actions-fyi/.github, the source, the sync skips itself, and a push to main that changes a
-# workflow or a workflow template runs the dispatch job instead: it sends the workflow-sync event to
-# the org's repositories, so a change doesn't wait for their daily run.
+# workflow, a workflow template, the egress firewall's policy or the list of retired workflows runs
+# the dispatch job instead: it sends the workflow-sync event to the org's repositories, so a change
+# doesn't wait for their daily run.
 #
 # The dispatch is a job here rather than a workflow of its own because everything in this
 # directory is distributed: a dispatch workflow would be copied to every repository and fail there,
@@ -35,6 +36,7 @@ on:
       - workflow-templates/*.yml
       - workflow-templates/*.yaml
       - .github/egress-firewall.yaml
+      - .github/retired-workflows.txt
   schedule:
     - cron: "43 3 * * *"
   repository_dispatch:
