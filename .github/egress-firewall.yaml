@@ -44,7 +44,7 @@ allow:
   - packages.microsoft.com # the runner image's Microsoft apt source
   - esm.ubuntu.com # the runner image's Ubuntu Pro apt source
   - motd.ubuntu.com # the runner image's apt hooks
-  # Octo STS: the CodeQL results, flowpact commit, lockfile fix and sync jobs' tokens
+  # Octo STS: the CodeQL results, flowpact commit and sync jobs' tokens
   - octo-sts.dev # token exchange
   # Sigstore: gh attestation verify of the flowpact CLI
   - tuf-repo-cdn.sigstore.dev # TUF trust root
