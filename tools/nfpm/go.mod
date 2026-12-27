@@ -4,9 +4,7 @@
 // `go tool -modfile=tools/nfpm/go.mod nfpm`.
 module github.com/actions-fyi/hvmc/tools/nfpm
 
-go 1.27.4
-
-toolchain go1.27.5
+go 1.27.5
 
 tool github.com/goreleaser/nfpm/v2/cmd/nfpm
 
