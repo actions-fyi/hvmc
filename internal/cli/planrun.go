@@ -58,6 +58,12 @@ func buildPlan(ctx context.Context, cfg ledger.Config, pf *planFile, now time.Ti
 	for _, g := range a.guests {
 		r.readGuest(ctx, g)
 	}
+	// Scenarios carry no pod data: every node counts as running no pods.
+	for _, vm := range cfg.VMs {
+		if vm.Node != "" {
+			led.Observe(ledger.Observation{Pods: &ledger.PodObservation{VM: vm.Name, ObservedAt: now}})
+		}
+	}
 	for _, req := range reqs {
 		if _, err := led.Enqueue(req); err != nil {
 			return nil, fmt.Errorf("request %s: %w", req.ID, err)

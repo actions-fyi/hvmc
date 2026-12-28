@@ -96,10 +96,14 @@ type VMConfig struct {
 	Node    string
 	GuestOS GuestOS
 	Mode    Mode
-	// Base is what the VM needs with zero leases.
+	// Base is what the VM needs with zero leases: without any pod on a VM with
+	// a Node, everything that runs outside leases on others.
 	Base int64
 	// Margin overrides Config.DefaultMargin when set.
 	Margin *int64
+	// OrdinaryMin is the least memory kept for pods without a lease; only for
+	// VMs with a Node.
+	OrdinaryMin int64
 	// Policy bounds resizes; nil means no bounds known to the ledger.
 	Policy *Policy
 	// Probe marks the disposable VM used by `hvmc check --probe-resize`.
@@ -160,6 +164,12 @@ func (v VMConfig) validate(seen map[VMName]bool) []error {
 	v.validateMode(p)
 	if v.Base < 0 || (v.Margin != nil && *v.Margin < 0) {
 		p.fail("base and margin must not be negative")
+	}
+	if v.OrdinaryMin < 0 {
+		p.fail("ordinaryMin must not be negative")
+	}
+	if v.OrdinaryMin != 0 && v.Node == "" {
+		p.fail("ordinaryMin is only allowed with a node")
 	}
 	v.validatePolicy(p)
 	if v.Probe && (v.GuestOS != GuestWindows || v.Mode != ModeStatic || v.Node != "") {

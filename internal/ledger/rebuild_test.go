@@ -25,6 +25,7 @@ func standardObs(at time.Time) []Observation {
 		guest("vm-a", 8*Gi, 2*Gi),
 		guest("vm-b", 8*Gi, 2*Gi),
 		guest("linux-node-1", 16*Gi, 5*Gi),
+		{Pods: &PodObservation{VM: "linux-node-1", ObservedAt: at}},
 		guest("vm-dm", 4*Gi, 1*Gi),
 	}
 }

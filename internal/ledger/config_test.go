@@ -40,6 +40,9 @@ func TestConfigValidate(t *testing.T) {
 		{"negative margin", win(func(v *VMConfig) { v.Margin = new(-Gi) }), "must not be negative"},
 		{"policy on fixed", win(func(v *VMConfig) { v.Mode = ModeFixed; v.Policy = &Policy{} }), "policy is only"},
 		{"policy min > max", win(func(v *VMConfig) { v.Policy = &Policy{Min: 2 * Gi, Max: Gi} }), "min ≤ max"},
+		{"ordinaryMin with node", win(func(v *VMConfig) { v.Node = "n"; v.OrdinaryMin = Gi }), ""},
+		{"ordinaryMin without node", win(func(v *VMConfig) { v.OrdinaryMin = Gi }), "ordinaryMin is only allowed with a node"},
+		{"negative ordinaryMin", win(func(v *VMConfig) { v.Node = "n"; v.OrdinaryMin = -1 }), "ordinaryMin must not be negative"},
 		{"probe with node", win(func(v *VMConfig) { v.Probe = true; v.Node = "n" }), "probe"},
 		{"probe valid", win(func(v *VMConfig) { v.Probe = true }), ""},
 	} {

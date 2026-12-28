@@ -137,6 +137,8 @@ func (s *sim) fit(le *lease, vm VMName, cands []VMName) Fit {
 	switch {
 	case !q.assignedFresh:
 		f.Reason = ReasonVMDataMissing
+	case q.podData == PodDataMissing:
+		f.Reason = ReasonPodDataMissing
 	case s.vmLocked[vm] || s.sharesLocked(cands):
 		f.Reason = ReasonQueued
 	case f.Delta == 0:

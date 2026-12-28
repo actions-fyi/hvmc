@@ -58,7 +58,8 @@ func (f *fixture) host(free int64) {
 	f.l.Observe(Observation{Host: &HostObservation{Total: 64 * Gi, Free: free, ObservedAt: f.now()}})
 }
 
-// vm observes a static VM; used < 0 means no guest data.
+// vm observes a static VM; used < 0 means no guest data. The nodes of the
+// fixture run no pods unless a test says so (pods).
 func (f *fixture) vm(name VMName, assigned, used int64) {
 	f.l.Observe(Observation{VMs: []VMObservation{{Name: name, Assigned: assigned, Startup: assigned, ObservedAt: f.now()}}})
 	f.guest(name, assigned, used)
@@ -77,6 +78,16 @@ func (f *fixture) guest(name VMName, total, used int64) {
 		return
 	}
 	f.l.Observe(Observation{Guest: &GuestObservation{VM: name, Total: total, Available: total - used, ObservedAt: f.now()}})
+	for _, vm := range f.cfg.VMs {
+		if vm.Name == name && vm.Node != "" {
+			f.pods(name, f.now())
+		}
+	}
+}
+
+// pods observes the pods on a VM's node, with working sets read at at.
+func (f *fixture) pods(name VMName, at time.Time, pods ...PodUsage) {
+	f.l.Observe(Observation{Pods: &PodObservation{VM: name, Pods: pods, ObservedAt: at}})
 }
 
 func (f *fixture) ready() {

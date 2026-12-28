@@ -166,11 +166,12 @@ func (l *Ledger) recoverInflight(le *lease, a *RecoveryAction) {
 }
 
 // covers reports whether vm's assignment covers the leases currently loaded.
-// For granted leases the bound is static, base + Σ leased: margin and effBase
-// steer admission and the reconciler, and a VM under normal load (free below
+// For granted leases the bound is static, base + Σ leased: margin, usage and
+// ordinary pods steer admission and the reconciler, and a VM under normal load (free below
 // margin) keeps its leases. For in-flight leases it is floor(vm), as for a
 // new grant. known is false when the VM is not managed or has no fresh host
-// data, so nothing can be decided.
+// data, and for in-flight leases when the pods of its node were never
+// observed, so nothing can be decided.
 func (l *Ledger) covers(vm VMName, granted bool) (covered, known bool) {
 	q := l.compute().vms[vm]
 	if q == nil || !q.managed || !q.assignedFresh {
@@ -179,5 +180,5 @@ func (l *Ledger) covers(vm VMName, granted bool) (covered, known bool) {
 	if granted {
 		return q.assigned >= q.cfg.Base+q.leased, true
 	}
-	return q.assigned >= q.floor, true
+	return q.assigned >= q.floor, q.podData != PodDataMissing
 }
