@@ -545,9 +545,33 @@
           "then": {
             "properties": {
               "mode": {
-                "const": "fixed"
+                "enum": [
+                  "fixed",
+                  "static"
+                ]
               }
             }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "guestOS": {
+                "const": "linux"
+              },
+              "mode": {
+                "const": "static"
+              }
+            },
+            "required": [
+              "guestOS",
+              "mode"
+            ]
+          },
+          "then": {
+            "required": [
+              "policy"
+            ]
           }
         },
         {
@@ -580,9 +604,6 @@
           },
           "then": {
             "properties": {
-              "guestOS": {
-                "const": "windows"
-              },
               "mode": {
                 "const": "static"
               }

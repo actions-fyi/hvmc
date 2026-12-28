@@ -9,7 +9,7 @@ Agents
   NAME           ROLE   STATE  LAST SEEN             VERSION  IDENTITY  CERTIFICATE  EXPIRES               POLICY
   host           host   Ready  2026-03-04T05:06:04Z  v0.2.0   verified  valid        2026-03-29T05:06:07Z  in-sync
   docker-host-1  guest  Ready  2026-03-04T05:06:04Z  v0.2.0   verified  valid        2026-03-29T05:06:07Z  -
-  linux-node-1   guest  Ready  2026-03-04T05:06:04Z  v0.2.0   verified  unknown      -                     -
+  linux-node-1   guest  Ready  2026-03-04T05:06:04Z  v0.2.0   verified  valid        2026-03-29T05:06:07Z  -
 
 VMs
   NAME           NODE          OS       MODE    PAGE FILE  POD DATA
@@ -17,6 +17,6 @@ VMs
   linux-node-1   linux-node-1  linux    static  -          unknown
 
 Findings
-  warning  vm linux-node-1: Linux node linux-node-1 is in mode static; Linux nodes must be fixed (DESIGN §10)
+  warning  vm linux-node-1: node linux-node-1: kubelet started with less memory and can use 8Gi of 16Gi; 8Gi are lost to pods until kubelet restarts at full size (DESIGN §3.1)
 
 Result: warning

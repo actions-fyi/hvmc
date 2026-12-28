@@ -37,6 +37,22 @@ type Observation struct {
 	CompleteVMList bool
 	Guest          *GuestObservation
 	Pods           *PodObservation
+	NodeCapacity   *NodeCapacity
+	Offset         *Offset
+}
+
+// NodeCapacity is the memory capacity a VM's node reports, which on Linux is
+// the size kubelet started with. The last one observed applies.
+type NodeCapacity struct {
+	VM    VMName
+	Bytes int64
+}
+
+// Offset is offset(vm) = assigned − guest total (DESIGN §4.4). The last one
+// observed applies.
+type Offset struct {
+	VM    VMName
+	Bytes int64
 }
 
 // HostObservation is the host agent's GetHost result.
@@ -156,6 +172,9 @@ type vmState struct {
 	// heldPods are the pods counted as ordinary when the pod data was last
 	// fresh, or the larger set a stale observation has raised them to.
 	heldPods []PodUsage
+	// nodeCapacity is 0 and offset nil until observed.
+	nodeCapacity int64
+	offset       *int64
 	// hold keeps a possibly applied grow counted until the VM is observed
 	// after holdSince.
 	holdTarget int64
@@ -256,6 +275,12 @@ func (l *Ledger) observe(o Observation) {
 	if o.Pods != nil {
 		l.observePods(o.Pods)
 	}
+	if o.NodeCapacity != nil {
+		l.vm(o.NodeCapacity.VM).nodeCapacity = o.NodeCapacity.Bytes
+	}
+	if o.Offset != nil {
+		l.vm(o.Offset.VM).offset = new(o.Offset.Bytes)
+	}
 }
 
 // observeHost applies host data unless newer data is present.
@@ -276,7 +301,7 @@ func (l *Ledger) forgetUnlisted(listed map[VMName]bool) {
 			continue
 		}
 		v.hostSeen, v.assigned, v.startup, v.dynamic = false, 0, 0, nil
-		if v.guest == nil && v.pods == nil && v.shrink == nil && v.holdTarget == 0 {
+		if v.guest == nil && v.pods == nil && v.shrink == nil && v.holdTarget == 0 && v.nodeCapacity == 0 && v.offset == nil {
 			delete(l.vms, name)
 		}
 	}
@@ -399,6 +424,21 @@ const (
 	PodDataMissing PodDataState = "Missing"
 )
 
+// KubeletCapacityState compares the size a Linux node's kubelet started with
+// to policy.max; empty for VMs it does not limit (DESIGN §3.1).
+type KubeletCapacityState string
+
+// Kubelet capacity states.
+const (
+	KubeletCapacityCurrent KubeletCapacityState = "Current"
+	// KubeletCapacityStale: kubelet can use less than policy.max until it
+	// restarts at full size.
+	KubeletCapacityStale KubeletCapacityState = "Stale"
+	// KubeletCapacityUnknown: the node's capacity or the VM's offset was not
+	// observed yet; the VM is not grown.
+	KubeletCapacityUnknown KubeletCapacityState = "Unknown"
+)
+
 // Snapshot is a consistent read-only view of the ledger.
 type Snapshot struct {
 	At             time.Time
@@ -451,12 +491,17 @@ type VMView struct {
 	// with a node, max(base, used − leased) on others.
 	EffBase int64
 	// System, Ordinary and PodData are set only for VMs with a node.
-	System    int64
-	Ordinary  int64
-	PodData   PodDataState
-	Floor     int64
-	Headroom  int64
-	Committed int64
+	System   int64
+	Ordinary int64
+	PodData  PodDataState
+	// KubeletCapacity is set only for static Linux VMs with a node, UsableMax
+	// only while it is known.
+	KubeletCapacity KubeletCapacityState
+	UsableMax       int64
+	PolicyMax       int64
+	Floor           int64
+	Headroom        int64
+	Committed       int64
 }
 
 // LeaseView is one non-terminal request.

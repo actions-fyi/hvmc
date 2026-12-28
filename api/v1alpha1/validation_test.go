@@ -179,15 +179,18 @@ func TestHostConfigValidation(t *testing.T) {
 			return hc
 		}},
 
-		// guestOS linux => mode fixed
+		// guestOS linux => mode fixed, or static with a policy
 		{name: "linux fixed", obj: func() *v1alpha1.HostConfig {
 			return withVM(v1alpha1.VMSpec{Name: "vm-a", GuestOS: v1alpha1.GuestOSLinux, Mode: v1alpha1.VMModeFixed, Base: q("3Gi")})
 		}},
 		{name: "windows fixed", obj: func() *v1alpha1.HostConfig { return withVM(windowsVM(v1alpha1.VMModeFixed)) }},
-		{name: "linux static", want: "guestOS linux requires mode fixed", obj: func() *v1alpha1.HostConfig {
+		{name: "linux static", obj: func() *v1alpha1.HostConfig {
+			return withVM(v1alpha1.VMSpec{Name: "vm-a", Node: "vm-a", GuestOS: v1alpha1.GuestOSLinux, Mode: v1alpha1.VMModeStatic, Base: q("3Gi"), Policy: policy("4Gi", "16Gi")})
+		}},
+		{name: "linux static without policy", want: "guestOS linux with mode static requires policy", obj: func() *v1alpha1.HostConfig {
 			return withVM(v1alpha1.VMSpec{Name: "vm-a", GuestOS: v1alpha1.GuestOSLinux, Mode: v1alpha1.VMModeStatic, Base: q("3Gi")})
 		}},
-		{name: "linux dynamic", want: "guestOS linux requires mode fixed", obj: func() *v1alpha1.HostConfig {
+		{name: "linux dynamic", want: "guestOS linux requires mode fixed or static", obj: func() *v1alpha1.HostConfig {
 			return withVM(v1alpha1.VMSpec{Name: "vm-a", GuestOS: v1alpha1.GuestOSLinux, Mode: v1alpha1.VMModeDynamic, Base: q("3Gi")})
 		}},
 
@@ -220,7 +223,7 @@ func TestHostConfigValidation(t *testing.T) {
 			return withVM(v)
 		}},
 
-		// probe only for windows/static without node
+		// probe only for static without node
 		{name: "ordinaryMin with node", obj: func() *v1alpha1.HostConfig {
 			vm := windowsVM(v1alpha1.VMModeStatic)
 			vm.Node, vm.OrdinaryMin = "node-1", new(resource.MustParse("1Gi"))
@@ -241,17 +244,20 @@ func TestHostConfigValidation(t *testing.T) {
 			v.Probe = true
 			return withVM(v)
 		}},
-		{name: "probe with node", want: "probe requires guestOS windows, mode static and no node", obj: func() *v1alpha1.HostConfig {
+		{name: "probe with node", want: "probe requires mode static and no node", obj: func() *v1alpha1.HostConfig {
 			v := windowsVM(v1alpha1.VMModeStatic)
 			v.Probe, v.Node = true, "vm-a"
 			return withVM(v)
 		}},
-		{name: "probe dynamic", want: "probe requires guestOS windows, mode static and no node", obj: func() *v1alpha1.HostConfig {
+		{name: "probe dynamic", want: "probe requires mode static and no node", obj: func() *v1alpha1.HostConfig {
 			v := windowsVM(v1alpha1.VMModeDynamic)
 			v.Probe = true
 			return withVM(v)
 		}},
-		{name: "probe linux", want: "probe requires guestOS windows, mode static and no node", obj: func() *v1alpha1.HostConfig {
+		{name: "probe linux static", obj: func() *v1alpha1.HostConfig {
+			return withVM(v1alpha1.VMSpec{Name: "vm-a", GuestOS: v1alpha1.GuestOSLinux, Mode: v1alpha1.VMModeStatic, Base: q("2Gi"), Policy: policy("2Gi", "8Gi"), Probe: true})
+		}},
+		{name: "probe linux fixed", want: "probe requires mode static and no node", obj: func() *v1alpha1.HostConfig {
 			v := v1alpha1.VMSpec{Name: "vm-a", GuestOS: v1alpha1.GuestOSLinux, Mode: v1alpha1.VMModeFixed, Base: q("3Gi"), Probe: true}
 			return withVM(v)
 		}},

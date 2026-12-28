@@ -10,6 +10,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	agentv1 "github.com/actions-fyi/hvmc/internal/agentapi/hvmc/agent/v1"
+	"github.com/actions-fyi/hvmc/internal/agentclient"
 	"github.com/actions-fyi/hvmc/internal/fake"
 	"github.com/actions-fyi/hvmc/internal/ledger"
 	"github.com/actions-fyi/hvmc/internal/serve"
@@ -59,10 +60,14 @@ func buildPlan(ctx context.Context, cfg ledger.Config, pf *planFile, now time.Ti
 	for _, g := range a.guests {
 		r.readGuest(ctx, g)
 	}
-	// No agent reports pods: they come from the scenario itself.
+	r.observeOffsets()
+	// No agent reports pods and capacity: they come from the scenario itself.
 	for _, vm := range cfg.VMs {
 		if vm.Node != "" {
 			led.Observe(serve.ScenarioPods(&pf.Scenario, vm.Name, now))
+			if vm.Policy != nil {
+				led.Observe(serve.ScenarioCapacity(&pf.Scenario, vm.Name, vm.Policy.Max))
+			}
 		}
 	}
 	for _, req := range reqs {
@@ -204,6 +209,16 @@ func (r *reader) readHost(ctx context.Context, a agentConn, agent ledger.AgentNa
 		obs.CompleteVMList = true
 	}
 	r.led.Observe(obs)
+}
+
+// observeOffsets records assigned − guest total of every VM, as the health
+// tracker does on first contact.
+func (r *reader) observeOffsets() {
+	for _, v := range r.led.Snapshot().VMs {
+		if v.UsedKnown && v.Assigned > 0 {
+			r.led.Observe(ledger.Observation{Offset: &ledger.Offset{VM: v.Name, Bytes: agentclient.Offset(v.Assigned, v.GuestTotal)}})
+		}
+	}
 }
 
 func vmObservation(vm *agentv1.VM) ledger.VMObservation {

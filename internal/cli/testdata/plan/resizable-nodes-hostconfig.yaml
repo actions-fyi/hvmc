@@ -1,0 +1,22 @@
+# Two resizable Linux nodes with a ceiling of 16Gi.
+apiVersion: hvmc.fax.fyi/v1alpha1
+kind: HostConfig
+metadata:
+  name: default
+spec:
+  agents:
+    - name: host
+      dnsName: hyperv-01.example.com
+  vms:
+    - name: node-1
+      node: node-1
+      guestOS: linux
+      mode: static
+      base: 3Gi
+      policy: {min: 6Gi, max: 16Gi}
+    - name: node-2
+      node: node-2
+      guestOS: linux
+      mode: static
+      base: 3Gi
+      policy: {min: 6Gi, max: 16Gi}

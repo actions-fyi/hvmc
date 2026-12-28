@@ -61,12 +61,12 @@ func TestFromHostConfig(t *testing.T) {
 			},
 		},
 		{
-			name: "linux is fixed whatever the mode",
+			name: "linux follows the mode",
 			hc: withSpec(nil, nil,
 				v1alpha1.VMSpec{Name: "l1", GuestOS: v1alpha1.GuestOSLinux, Mode: v1alpha1.VMModeFixed, Base: resource.MustParse("2Gi")},
 				v1alpha1.VMSpec{Name: "l2", GuestOS: v1alpha1.GuestOSLinux, Mode: v1alpha1.VMModeStatic, Base: resource.MustParse("2Gi"), Policy: vmPolicy("2Gi", "4Gi")},
 			),
-			want: []VM{{Name: "l1", Fixed: true}, {Name: "l2", Fixed: true}},
+			want: []VM{{Name: "l1", Fixed: true}, {Name: "l2", Min: 2 * gi, Max: 4 * gi}},
 		},
 		{
 			name: "windows fixed",

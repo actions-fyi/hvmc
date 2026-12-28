@@ -1,0 +1,119 @@
+{
+  "at": "2026-03-04T05:06:07Z",
+  "host": {
+    "hostAgentState": "Ready",
+    "frozen": false,
+    "capacityBytes": 68719476736,
+    "reserveBytes": 4294967296,
+    "freeBytes": 47244640256,
+    "committedBytes": 17179869184,
+    "inFlightBytes": 0,
+    "poolBytes": 42949672960
+  },
+  "vms": [
+    {
+      "name": "node-1",
+      "managed": true,
+      "mode": "static",
+      "guestOS": "linux",
+      "state": "Ready",
+      "assignedBytes": 8589934592,
+      "startupBytes": 8589934592,
+      "observedAt": "2026-03-04T05:06:07Z",
+      "usedKnown": true,
+      "usedBytes": 2147483648,
+      "availableBytes": 6174015488,
+      "baseBytes": 3221225472,
+      "marginBytes": 2147483648,
+      "leasedBytes": 0,
+      "effBaseBytes": 3221225472,
+      "systemBytes": 3221225472,
+      "ordinaryBytes": 0,
+      "usableMaxBytes": 17179869184,
+      "floorBytes": 5368709120,
+      "headroomBytes": 3221225472,
+      "committedBytes": 8589934592
+    },
+    {
+      "name": "node-2",
+      "managed": true,
+      "mode": "static",
+      "guestOS": "linux",
+      "state": "Ready",
+      "assignedBytes": 8589934592,
+      "startupBytes": 8589934592,
+      "observedAt": "2026-03-04T05:06:07Z",
+      "usedKnown": true,
+      "usedBytes": 2147483648,
+      "availableBytes": 6174015488,
+      "baseBytes": 3221225472,
+      "marginBytes": 2147483648,
+      "leasedBytes": 0,
+      "effBaseBytes": 3221225472,
+      "systemBytes": 3221225472,
+      "ordinaryBytes": 0,
+      "usableMaxBytes": 8589934592,
+      "floorBytes": 5368709120,
+      "headroomBytes": 3221225472,
+      "committedBytes": 8589934592
+    }
+  ],
+  "queue": [
+    {
+      "position": 1,
+      "id": "request-1",
+      "kind": "Pod",
+      "candidateVMs": [
+        "node-2"
+      ],
+      "bytes": 6442450944,
+      "priorityClass": 0,
+      "grantable": false,
+      "blockingCause": "KubeletCapacity",
+      "fits": [
+        {
+          "vm": "node-2",
+          "fits": false,
+          "deltaBytes": 3221225472,
+          "headroomBytes": 3221225472,
+          "poolBytes": 42949672960,
+          "reason": "KubeletCapacity"
+        }
+      ]
+    },
+    {
+      "position": 2,
+      "id": "request-2",
+      "kind": "Pod",
+      "candidateVMs": [
+        "node-1"
+      ],
+      "bytes": 6442450944,
+      "priorityClass": 0,
+      "grantable": true,
+      "fits": [
+        {
+          "vm": "node-1",
+          "fits": true,
+          "deltaBytes": 3221225472,
+          "headroomBytes": 3221225472,
+          "poolBytes": 42949672960
+        }
+      ]
+    }
+  ],
+  "agents": [
+    {
+      "name": "host",
+      "state": "Ready"
+    },
+    {
+      "name": "node-1",
+      "state": "Ready"
+    },
+    {
+      "name": "node-2",
+      "state": "Ready"
+    }
+  ]
+}

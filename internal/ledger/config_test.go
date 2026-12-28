@@ -35,7 +35,10 @@ func TestConfigValidate(t *testing.T) {
 		{"bad dmAccounting", Config{DMAccounting: "peak"}, "dmAccounting"},
 		{"empty name", win(func(v *VMConfig) { v.Name = "" }), "empty name"},
 		{"bad mode", win(func(v *VMConfig) { v.Mode = "elastic" }), "mode"},
-		{"linux must be fixed", win(func(v *VMConfig) { v.GuestOS = GuestLinux }), "linux guests"},
+		{"linux static", win(func(v *VMConfig) { v.GuestOS = GuestLinux; v.Policy = &Policy{Max: 8 * Gi} }), ""},
+		{"linux static without policy", win(func(v *VMConfig) { v.GuestOS = GuestLinux }), "need a policy"},
+		{"linux static without policy max", win(func(v *VMConfig) { v.GuestOS = GuestLinux; v.Policy = &Policy{} }), "need a policy"},
+		{"linux dynamic", win(func(v *VMConfig) { v.GuestOS = GuestLinux; v.Mode = ModeDynamic }), "linux guests must use mode fixed or static"},
 		{"bad guestOS", win(func(v *VMConfig) { v.GuestOS = "plan9" }), "guestOS"},
 		{"negative margin", win(func(v *VMConfig) { v.Margin = new(-Gi) }), "must not be negative"},
 		{"policy on fixed", win(func(v *VMConfig) { v.Mode = ModeFixed; v.Policy = &Policy{} }), "policy is only"},
@@ -45,6 +48,8 @@ func TestConfigValidate(t *testing.T) {
 		{"negative ordinaryMin", win(func(v *VMConfig) { v.Node = "n"; v.OrdinaryMin = -1 }), "ordinaryMin must not be negative"},
 		{"probe with node", win(func(v *VMConfig) { v.Probe = true; v.Node = "n" }), "probe"},
 		{"probe valid", win(func(v *VMConfig) { v.Probe = true }), ""},
+		{"probe dynamic", win(func(v *VMConfig) { v.Probe = true; v.Mode = ModeDynamic }), "probe"},
+		{"probe linux", win(func(v *VMConfig) { v.Probe = true; v.GuestOS = GuestLinux; v.Policy = &Policy{Max: 8 * Gi} }), ""},
 	} {
 		err := tc.cfg.Validate()
 		switch {

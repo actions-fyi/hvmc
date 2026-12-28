@@ -69,12 +69,15 @@ func (l *Ledger) queue() []*lease {
 //     candidate VM with it (the head-of-line rule for H);
 //   - one whose candidates are all fixed can only use their headroom, so later
 //     requests may still draw from the pool but not be placed on those VMs.
+//     A VM whose kubelet cannot use the memory (usableMax) counts as fixed.
 type sim struct {
-	l          *Ledger
-	c          *calc
-	queue      []*lease
-	budget     int64
-	consumed   map[VMName]int64
+	l        *Ledger
+	c        *calc
+	queue    []*lease
+	budget   int64
+	consumed map[VMName]int64
+	// granted are the bytes of the requests assumed granted on each VM.
+	granted    map[VMName]int64
 	poolLocked bool
 	// candLocked: candidates of waiting requests that could use the pool; a
 	// later request sharing any of them waits.
@@ -86,7 +89,7 @@ type sim struct {
 
 func (l *Ledger) newSim(c *calc) *sim {
 	return &sim{
-		l: l, c: c, queue: l.queue(), budget: c.pool, consumed: map[VMName]int64{},
+		l: l, c: c, queue: l.queue(), budget: c.pool, consumed: map[VMName]int64{}, granted: map[VMName]int64{},
 		candLocked: map[VMName]bool{}, vmLocked: map[VMName]bool{},
 	}
 }
@@ -100,14 +103,33 @@ func (s *sim) sharesLocked(cands []VMName) bool {
 	return false
 }
 
-// resizable reports whether any of cands can grow (and so use the pool).
-func (s *sim) resizable(cands []VMName) bool {
+// resizable reports whether any of cands can grow for le (and so use the
+// pool).
+func (s *sim) resizable(le *lease, cands []VMName) bool {
 	for _, vm := range cands {
-		if q := s.c.vms[vm]; q != nil && q.managed && q.cfg.Mode != ModeFixed {
+		if q := s.c.vms[vm]; q != nil && q.managed && q.cfg.Mode != ModeFixed &&
+			s.usable(q, vm, le.req.Bytes, true) != ReasonKubeletCapacity {
 			return true
 		}
 	}
 	return false
+}
+
+// usable checks floor + bytes ≤ usableMax (§3.1) for a VM kubelet limits and
+// returns why it fails: ExceedsPolicyMax if even a restarted kubelet could not
+// use the memory. While usableMax is unknown only a grow is refused.
+func (s *sim) usable(q *vmQ, vm VMName, bytes int64, grow bool) Reason {
+	need := q.floor + s.granted[vm] + bytes
+	switch {
+	case q.kubelet == "":
+		return ReasonNone
+	case need > q.cfg.Policy.Max:
+		return ReasonExceedsMax
+	case q.kubelet == KubeletCapacityUnknown && grow, q.kubelet != KubeletCapacityUnknown && need > q.usableMax:
+		return ReasonKubeletCapacity
+	default:
+		return ReasonNone
+	}
 }
 
 // fit evaluates le on vm at the current point of the walk. cands is le's
@@ -134,6 +156,7 @@ func (s *sim) fit(le *lease, vm VMName, cands []VMName) Fit {
 		// A probe exercises the production grow path, so it always grows.
 		f.Delta = max(f.Delta, step)
 	}
+	unusable := s.usable(q, vm, le.req.Bytes, f.Delta > 0)
 	switch {
 	case !q.assignedFresh:
 		f.Reason = ReasonVMDataMissing
@@ -141,6 +164,8 @@ func (s *sim) fit(le *lease, vm VMName, cands []VMName) Fit {
 		f.Reason = ReasonPodDataMissing
 	case s.vmLocked[vm] || s.sharesLocked(cands):
 		f.Reason = ReasonQueued
+	case unusable != ReasonNone:
+		f.Reason = unusable
 	case f.Delta == 0:
 		f.Fits = true
 	case q.cfg.Mode == ModeFixed:
@@ -201,7 +226,7 @@ func (s *sim) advance(le *lease) bool {
 		return true
 	}
 	locked := s.vmLocked
-	if s.resizable(cands) {
+	if s.resizable(le, cands) {
 		s.poolLocked = true
 		locked = s.candLocked
 	}
@@ -214,6 +239,7 @@ func (s *sim) advance(le *lease) bool {
 func (s *sim) take(le *lease, f Fit) {
 	avail := max(f.Headroom, 0)
 	s.consumed[f.VM] += min(le.req.Bytes, avail)
+	s.granted[f.VM] += le.req.Bytes
 	s.budget -= f.Delta
 }
 

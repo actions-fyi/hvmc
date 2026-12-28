@@ -13,7 +13,7 @@ var defaultReserve = resource.MustParse("4Gi")
 // FromHostConfig derives the policy the coordinator proposes to the host
 // agent (DESIGN §4.3, §4.6). Every VM in spec.vms is listed:
 //
-//   - guestOS linux, mode fixed, or an unknown mode: fixed (read-only).
+//   - mode fixed or an unknown mode: fixed (read-only).
 //   - mode static or dynamic with a policy: writable within
 //     [policy.min, policy.max].
 //   - mode static or dynamic without a policy, including probe VMs: writable
@@ -52,8 +52,7 @@ func FromHostConfig(hc *v1alpha1.HostConfig) Policy {
 		spec := &hc.Spec.VMs[i]
 		vm := VM{Name: spec.Name}
 		switch {
-		case spec.GuestOS == v1alpha1.GuestOSLinux,
-			spec.Mode != v1alpha1.VMModeStatic && spec.Mode != v1alpha1.VMModeDynamic:
+		case spec.Mode != v1alpha1.VMModeStatic && spec.Mode != v1alpha1.VMModeDynamic:
 			vm.Fixed = true
 		case spec.Policy != nil:
 			vm.Min, vm.Max = spec.Policy.Min.Value(), spec.Policy.Max.Value()

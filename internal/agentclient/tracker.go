@@ -768,7 +768,9 @@ func (t *Tracker) tryOffsetLocked(name string) {
 		!t.freshLocked(now, prev.ObservedAt) || !t.freshLocked(now, a.guestAt) {
 		return
 	}
-	t.offsets[name] = Offset(v.Assigned, a.guestTotal)
+	off := Offset(v.Assigned, a.guestTotal)
+	t.offsets[name] = off
+	t.observeLocked(ledger.Observation{Offset: &ledger.Offset{VM: ledger.VMName(a.ep.VM), Bytes: off}})
 }
 
 func (t *Tracker) freshLocked(now, at time.Time) bool {

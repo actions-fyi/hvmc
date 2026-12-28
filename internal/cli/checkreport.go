@@ -310,9 +310,7 @@ func checkVMs(r *checkReport, hc *v1alpha1.HostConfig) []checkVM {
 		if vm.Node != "" {
 			switch vm.GuestOS {
 			case v1alpha1.GuestOSLinux:
-				if vm.Mode != v1alpha1.VMModeFixed {
-					v.Level = r.add(levelWarning, subject, "Linux node %s is in mode %s; Linux nodes must be fixed (DESIGN §10)", vm.Node, vm.Mode)
-				}
+				v.Level = kubeletCapacityLevel(r, subject, vm.Node, status[vm.Name].Conditions)
 			case v1alpha1.GuestOSWindows:
 				v.PageFile = pageFileOf(status[vm.Name].Conditions)
 				if v.PageFile == pageFileDisabled {
@@ -326,6 +324,16 @@ func checkVMs(r *checkReport, hc *v1alpha1.HostConfig) []checkVM {
 		out = append(out, v)
 	}
 	return out
+}
+
+// kubeletCapacityLevel reports a node whose kubelet started with less memory
+// than its VM may have.
+func kubeletCapacityLevel(r *checkReport, subject, node string, conds []metav1.Condition) level {
+	c := meta.FindStatusCondition(conds, v1alpha1.ConditionKubeletCapacityStale)
+	if c == nil || c.Status != metav1.ConditionTrue {
+		return levelOK
+	}
+	return r.add(levelWarning, subject, "node %s: %s (DESIGN §3.1)", node, c.Message)
 }
 
 // podDataLevel reports a node whose pods the coordinator does not know.

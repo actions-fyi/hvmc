@@ -51,7 +51,7 @@ hostConfig:
   #   - name: linux-node-1   # Hyper-V VM name, a DNS-1123 label
   #     node: linux-node-1   # Kubernetes node name (enables the extender)
   #     guestOS: linux       # linux | windows
-  #     mode: fixed          # fixed | static | dynamic; linux -> fixed
+  #     mode: fixed          # fixed | static | dynamic; linux -> fixed, or static with a policy
   #     base: 3Gi
   #     ordinaryMin: 1Gi     # optional, only with node: least memory kept for pods without a lease
   #   - name: docker-host-1  # no node: facade-only target

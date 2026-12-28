@@ -259,6 +259,10 @@ type GuestSpec struct {
 	Total Bytes `json:"total,omitempty"`
 	// Offset is the firmware and kernel reservation: assigned − total.
 	Offset Bytes `json:"offset,omitempty"`
+	// NodeCapacity is the memory capacity the kubelet in this guest reports,
+	// the total it started with. No agent reports it. 0 means that kubelet
+	// started when the VM had its largest size.
+	NodeCapacity Bytes `json:"nodeCapacity,omitempty"`
 	// Used is memory in use; available = max(total − used, 0).
 	Used Bytes `json:"used,omitempty"`
 	// PageFile is the Windows page file size; commit limit = total +
@@ -482,7 +486,7 @@ func (sc *Scenario) validateGuests(p *problems) {
 		agents[g.Name] = true
 		p.check(g.VM != "" && sc.vm(g.VM) == nil, "%s: vm %q does not exist", where, g.VM)
 		p.check(g.OS != OSLinux && g.OS != OSWindows, "%s: os must be %q or %q", where, OSLinux, OSWindows)
-		p.check(g.Total < 0 || g.Offset < 0 || g.Used < 0 || g.PageFile < 0 || g.Committed < 0 || g.TotalLag < 0,
+		p.check(g.Total < 0 || g.Offset < 0 || g.NodeCapacity < 0 || g.Used < 0 || g.PageFile < 0 || g.Committed < 0 || g.TotalLag < 0,
 			"%s: quantities and durations must not be negative", where)
 		p.add(g.validate(where, guestMethods)...)
 	}

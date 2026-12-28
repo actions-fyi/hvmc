@@ -101,6 +101,16 @@ func deltaOf(bytes, headroom, step int64) int64 {
 // fitsOf = delta == 0 OR pool ≥ delta.
 func fitsOf(delta, pool int64) bool { return delta == 0 || pool >= delta }
 
+// usableMaxOf = min(policy.max, node capacity + offset): the largest
+// assignment kubelet can hand to pods.
+func usableMaxOf(policyMax, capacity, offset int64) int64 { return min(policyMax, capacity+offset) }
+
+// kubeletStaleOf reports whether kubelet can use less than policy.max by more
+// than a step plus what the kernel may need to manage hot-added memory (1/64).
+func kubeletStaleOf(policyMax, usableMax, step int64) bool {
+	return policyMax-usableMax > step+policyMax/64
+}
+
 // vmQ are the computed quantities of one VM at one instant.
 type vmQ struct {
 	managed       bool
@@ -122,6 +132,8 @@ type vmQ struct {
 	system        int64
 	ordinary      int64
 	podData       PodDataState
+	kubelet       KubeletCapacityState
+	usableMax     int64
 	floor         int64
 	headroom      int64
 	committed     int64
@@ -138,7 +150,11 @@ func (q *vmQ) view(name VMName) VMView {
 		GuestTotal: q.guestTotal, CommitLimit: q.commitLimit,
 		Base: q.cfg.Base, Margin: q.margin, Leased: q.leased, EffBase: q.effBase,
 		System: q.system, Ordinary: q.ordinary, PodData: q.podData,
+		KubeletCapacity: q.kubelet, UsableMax: q.usableMax,
 		Floor: q.floor, Headroom: q.headroom, Committed: q.committed,
+	}
+	if q.cfg.Policy != nil {
+		v.PolicyMax = q.cfg.Policy.Max
 	}
 	if q.dynamic != nil {
 		d := *q.dynamic
@@ -269,6 +285,7 @@ func (l *Ledger) vmQuantities(name VMName, now time.Time, a *vmAgg) *vmQ {
 	} else {
 		l.nodeQuantities(q, v, now)
 	}
+	l.kubeletQuantities(q, v)
 
 	target := a.target
 	if v.holdTarget > 0 {
@@ -323,6 +340,22 @@ func (l *Ledger) nodeQuantities(q *vmQ, v *vmState, now time.Time) {
 	}
 	q.effBase = q.system + q.ordinary
 	q.floor = nodeFloorOf(q.system, q.ordinary, q.leased, v.guest.used(), q.margin)
+}
+
+// kubeletQuantities sets usableMax on a VM that kubelet's start size limits.
+func (l *Ledger) kubeletQuantities(q *vmQ, v *vmState) {
+	if !q.cfg.kubeletLimited() {
+		return
+	}
+	if v.nodeCapacity <= 0 || v.offset == nil {
+		q.kubelet = KubeletCapacityUnknown
+		return
+	}
+	q.kubelet = KubeletCapacityCurrent
+	q.usableMax = usableMaxOf(q.cfg.Policy.Max, v.nodeCapacity, *v.offset)
+	if kubeletStaleOf(q.cfg.Policy.Max, q.usableMax, l.cfg.Step) {
+		q.kubelet = KubeletCapacityStale
+	}
 }
 
 // holdsMemory reports whether request id is a lease that counts in leased(vm).

@@ -83,6 +83,18 @@ type cluster struct {
 	hang  map[string]bool
 	reads int
 	got   []ledger.PodObservation
+	// capacity by node; a node without one is not found.
+	capacity map[string]int64
+	caps     map[ledger.VMName]int64
+}
+
+func (c *cluster) MemoryCapacity(_ context.Context, node string) (int64, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if n, ok := c.capacity[node]; ok {
+		return n, nil
+	}
+	return 0, errors.New("not found")
 }
 
 func (c *cluster) OnNode(_ context.Context, node string) ([]corev1.Pod, error) {
@@ -113,7 +125,15 @@ func (c *cluster) WorkingSets(ctx context.Context, node string) (WorkingSets, er
 func (c *cluster) Observe(o ledger.Observation) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.got = append(c.got, *o.Pods)
+	if n := o.NodeCapacity; n != nil {
+		if c.caps == nil {
+			c.caps = map[ledger.VMName]int64{}
+		}
+		c.caps[n.VM] = n.Bytes
+	}
+	if o.Pods != nil {
+		c.got = append(c.got, *o.Pods)
+	}
 }
 
 func (c *cluster) set(f func()) {
@@ -140,7 +160,7 @@ func hostConfig(nodes ...string) *v1alpha1.HostConfig {
 }
 
 func newCollector(c *cluster) *Collector {
-	return NewCollector(Options{Pods: c, Usage: c, Sink: c, Log: logr.Discard()})
+	return NewCollector(Options{Pods: c, Usage: c, Nodes: c, Sink: c, Log: logr.Discard()})
 }
 
 // TestPoll: a node that cannot be read, or whose pods are not known yet,
@@ -149,6 +169,8 @@ func TestPoll(t *testing.T) {
 	c := &cluster{
 		pods:  map[string][]corev1.Pod{"n1": {pod("a", container("a", mem("1Gi")))}, "n2": nil},
 		usage: map[string]WorkingSets{"n1": {"a": 1}, "n3": {"x": 1}},
+		// n1's capacity fails, n2's arrives although its kubelet does not answer.
+		capacity: map[string]int64{"n2": 7},
 	}
 	col := newCollector(c)
 	col.Configure(hostConfig("n1", "n2", "n3"))
@@ -156,6 +178,9 @@ func TestPoll(t *testing.T) {
 	got := c.take()
 	if len(got) != 1 || got[0].VM != "vm-n1" || got[0].ObservedAt.IsZero() || len(got[0].Pods) != 1 {
 		t.Errorf("observed %+v, want only vm-n1", got)
+	}
+	if diff := cmp.Diff(map[ledger.VMName]int64{"vm-n2": 7}, c.caps); diff != "" {
+		t.Errorf("capacities (-want +got):\n%s", diff)
 	}
 	if c.reads != 3 {
 		t.Errorf("%d kubelets read, want the 3 nodes", c.reads)

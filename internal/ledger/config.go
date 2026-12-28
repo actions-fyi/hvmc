@@ -48,7 +48,7 @@ const (
 	// ModeFixed is static memory set at boot and never changed by hvmc;
 	// leases are admission-only within its headroom.
 	ModeFixed Mode = "fixed"
-	// ModeStatic is static memory resized at runtime (Windows guests only).
+	// ModeStatic is static memory resized at runtime.
 	ModeStatic Mode = "static"
 	// ModeDynamic is Hyper-V Dynamic Memory (Windows guests only).
 	ModeDynamic Mode = "dynamic"
@@ -172,8 +172,8 @@ func (v VMConfig) validate(seen map[VMName]bool) []error {
 		p.fail("ordinaryMin is only allowed with a node")
 	}
 	v.validatePolicy(p)
-	if v.Probe && (v.GuestOS != GuestWindows || v.Mode != ModeStatic || v.Node != "") {
-		p.fail("probe VMs must be windows, static and not mapped to a node")
+	if v.Probe && (v.Mode != ModeStatic || v.Node != "") {
+		p.fail("probe VMs must be static and not mapped to a node")
 	}
 	return p.errs
 }
@@ -198,8 +198,8 @@ func (v VMConfig) validateMode(p *vmProblems) {
 	}
 	switch v.GuestOS {
 	case GuestLinux:
-		if v.Mode != ModeFixed {
-			p.fail("linux guests must use mode fixed")
+		if v.Mode == ModeDynamic {
+			p.fail("linux guests must use mode fixed or static")
 		}
 	case GuestWindows:
 	default:
@@ -210,6 +210,9 @@ func (v VMConfig) validateMode(p *vmProblems) {
 // validatePolicy checks the optional resize policy.
 func (v VMConfig) validatePolicy(p *vmProblems) {
 	pol := v.Policy
+	if v.GuestOS == GuestLinux && v.Mode == ModeStatic && (pol == nil || pol.Max == 0) {
+		p.fail("static linux guests need a policy with a max")
+	}
 	if pol == nil {
 		return
 	}
@@ -219,6 +222,13 @@ func (v VMConfig) validatePolicy(p *vmProblems) {
 	if pol.Min < 0 || pol.Max < 0 || (pol.Max > 0 && pol.Min > pol.Max) {
 		p.fail("policy needs 0 ≤ min ≤ max")
 	}
+}
+
+// kubeletLimited reports whether kubelet's start size limits how much of the
+// VM pods can use (usableMax, DESIGN §3.1). Windows kubelets follow a resize,
+// and a fixed VM never changes.
+func (v VMConfig) kubeletLimited() bool {
+	return v.GuestOS == GuestLinux && v.Mode == ModeStatic && v.Node != "" && v.Policy != nil
 }
 
 // normalize returns a deep copy of c with zero-valued Step, StaleAfter,

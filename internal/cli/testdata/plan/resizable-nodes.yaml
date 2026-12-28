@@ -1,0 +1,30 @@
+# Both nodes were shrunk to 8Gi: floor 3 + 2 = 5Gi, headroom 3Gi. The kubelet
+# on node-1 started at the ceiling, so it can grow back to 16Gi. The one on
+# node-2 started at 8Gi, so its pods cannot use more than that: request-1
+# waits for a kubelet restart, and does not keep request-2 from the pool.
+host:
+  name: hyperv-1
+  total: 64Gi
+  overhead: 4Gi
+vms:
+  - name: node-1
+    startup: 8Gi
+  - name: node-2
+    startup: 8Gi
+guests:
+  - name: node-1
+    vm: node-1
+    offset: 256Mi
+    used: 2Gi
+  - name: node-2
+    vm: node-2
+    offset: 256Mi
+    used: 2Gi
+    nodeCapacity: 7936Mi
+requests:
+  - kind: Pod
+    candidateVMs: [node-2]
+    bytes: 6Gi
+  - kind: Pod
+    candidateVMs: [node-1]
+    bytes: 6Gi

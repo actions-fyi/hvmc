@@ -27,8 +27,8 @@ through your kubeconfig and reports, per agent and overall:
   - the host agent's policy: in sync, a proposal awaiting activation
     (hvmc agent policy sync on the host), out of sync, or a failed proposal;
   - the ledger: ready or frozen, with the reason;
-  - the node requirements (DESIGN §10): a Linux node that is not fixed, a
-    Windows node without a page file.
+  - the node requirements (DESIGN §10): a Linux node whose kubelet
+    cannot use the full size of its VM, a Windows node without a page file.
 
 Nothing is changed and no agent is contacted: the coordinator's status is
 the source.

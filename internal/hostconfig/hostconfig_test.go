@@ -110,9 +110,9 @@ func TestToLedgerConfig(t *testing.T) {
 			wantErr: "must not be negative",
 		},
 		{
-			name:    "linux guest must be fixed",
+			name:    "static linux guest without policy",
 			spec:    v1alpha1.HostConfigSpec{VMs: []v1alpha1.VMSpec{{Name: "linux-node-1", GuestOS: "linux", Mode: "static", Base: *qty("3Gi")}}},
-			wantErr: "linux guests must use mode fixed",
+			wantErr: "static linux guests need a policy",
 		},
 		{
 			name:    "unknown dmAccounting",

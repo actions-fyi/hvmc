@@ -132,8 +132,11 @@ const (
 	ReasonVMBusy         Reason = "VMBusy"
 	ReasonNoHeadroom     Reason = "NoHeadroom"
 	ReasonExceedsMax     Reason = "ExceedsPolicyMax"
-	ReasonPoolShort      Reason = "PoolShort"
-	ReasonQueued         Reason = "Queued"
+	// ReasonKubeletCapacity: more than kubelet can use until it restarts at
+	// full size (usableMax, §3.1), or a grow while that is not known.
+	ReasonKubeletCapacity Reason = "KubeletCapacity"
+	ReasonPoolShort       Reason = "PoolShort"
+	ReasonQueued          Reason = "Queued"
 	// Reasons for the grant executor.
 	ReasonResizeFailed  Reason = "ResizeFailed"
 	ReasonVerifyTimeout Reason = "VerifyTimeout"
