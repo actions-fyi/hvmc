@@ -1,8 +1,9 @@
 {{- $np := .Values.networkPolicy -}}
 {{- if $np.enabled -}}
-# Coordinator egress (DESIGN §11): API server, DNS, agents' gRPC port. Agents
-# run outside the cluster at addresses only HostConfig knows, so the agent
-# rule allows any destination on those ports; mTLS protects them (§4.5).
+# Coordinator egress (DESIGN §11): API server, DNS, agents' gRPC port,
+# kubelets. Agents run outside the cluster at addresses only HostConfig knows,
+# so the agent rule allows any destination on those ports; mTLS protects them
+# (§4.5). Kubelets are reached at the nodes' own addresses (§4.8).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -40,6 +41,9 @@ spec:
         - protocol: TCP
           port: {{ . | int }}
         {{- end }}
+    - ports:
+        - protocol: TCP
+          port: 10250
 ---
 # The facade port: from the ingress controller's namespaces, or from anywhere
 # when a LoadBalancer Service exposes it (client addresses are external).

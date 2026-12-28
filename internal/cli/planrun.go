@@ -12,6 +12,7 @@ import (
 	agentv1 "github.com/actions-fyi/hvmc/internal/agentapi/hvmc/agent/v1"
 	"github.com/actions-fyi/hvmc/internal/fake"
 	"github.com/actions-fyi/hvmc/internal/ledger"
+	"github.com/actions-fyi/hvmc/internal/serve"
 )
 
 // planReport is the result of `hvmc plan`: the ledger snapshot plus the
@@ -58,10 +59,10 @@ func buildPlan(ctx context.Context, cfg ledger.Config, pf *planFile, now time.Ti
 	for _, g := range a.guests {
 		r.readGuest(ctx, g)
 	}
-	// Scenarios carry no pod data: every node counts as running no pods.
+	// No agent reports pods: they come from the scenario itself.
 	for _, vm := range cfg.VMs {
 		if vm.Node != "" {
-			led.Observe(ledger.Observation{Pods: &ledger.PodObservation{VM: vm.Name, ObservedAt: now}})
+			led.Observe(serve.ScenarioPods(&pf.Scenario, vm.Name, now))
 		}
 	}
 	for _, req := range reqs {

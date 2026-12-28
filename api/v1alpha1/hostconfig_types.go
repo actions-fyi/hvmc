@@ -91,6 +91,10 @@ const (
 	// limit does not exceed its physical memory, i.e. it has no page file
 	// (DESIGN §10).
 	ConditionPageFileEnabled = "PageFileEnabled"
+	// ConditionPodDataFresh is set on the entry of a VM with a node: False
+	// while the pods on the node are not known, or not up to date (DESIGN
+	// §3.1, §4.8).
+	ConditionPodDataFresh = "PodDataFresh"
 )
 
 // Reasons of the PageFileEnabled condition.
@@ -99,6 +103,18 @@ const (
 	ReasonPageFileEnabled = "PageFileEnabled"
 	// ReasonPageFileDisabled: the commit limit equals physical memory.
 	ReasonPageFileDisabled = "PageFileDisabled"
+)
+
+// Reasons of the PodDataFresh condition.
+const (
+	// ReasonPodDataFresh: the last kubelet reading is recent.
+	ReasonPodDataFresh = "PodDataFresh"
+	// ReasonPodDataStale: the last kubelet reading is older than staleAfter;
+	// the last known values stay in use and the VM is not shrunk.
+	ReasonPodDataStale = "PodDataStale"
+	// ReasonPodDataMissing: no reading since the leader started; the VM gets
+	// no new grants.
+	ReasonPodDataMissing = "PodDataMissing"
 )
 
 // HostConfigSpec declares the Hyper-V host, its agents and the VMs the ledger
@@ -242,6 +258,7 @@ type GuestAgentSpec struct {
 // +kubebuilder:validation:XValidation:rule="self.guestOS != 'linux' || self.mode == 'fixed'",message="guestOS linux requires mode fixed"
 // +kubebuilder:validation:XValidation:rule="!has(self.policy) || self.mode in ['static', 'dynamic']",message="policy is only allowed for mode static or dynamic"
 // +kubebuilder:validation:XValidation:rule="!has(self.probe) || !self.probe || (self.guestOS == 'windows' && self.mode == 'static' && !has(self.node))",message="probe requires guestOS windows, mode static and no node"
+// +kubebuilder:validation:XValidation:rule="!has(self.ordinaryMin) || has(self.node)",message="ordinaryMin requires node"
 type VMSpec struct {
 	// name is the Hyper-V VM name; it also names the VM's guest agent, its
 	// bootstrap token Secret (hvmc-bootstrap-<name>) and its Service
@@ -287,6 +304,17 @@ type VMSpec struct {
 	// +kubebuilder:validation:Pattern=`^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$`
 	// +kubebuilder:validation:XValidation:rule="!quantity(self).isLessThan(quantity('0'))",message="must not be negative"
 	Margin *resource.Quantity `json:"margin,omitempty"`
+
+	// ordinaryMin is the least memory kept for pods without a lease on this
+	// VM's node (DESIGN §3.1). Unset keeps only what those pods request or
+	// use.
+	// +optional
+	// +kubebuilder:validation:Schemaless
+	// +kubebuilder:validation:Type=string
+	// +kubebuilder:validation:MaxLength=64
+	// +kubebuilder:validation:Pattern=`^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$`
+	// +kubebuilder:validation:XValidation:rule="!quantity(self).isLessThan(quantity('0'))",message="must not be negative"
+	OrdinaryMin *resource.Quantity `json:"ordinaryMin,omitempty"`
 
 	// policy enables the reconciler for a static or dynamic VM. Without it
 	// the VM is admission-only.
@@ -446,6 +474,14 @@ type VMStatus struct {
 	// leased is the sum of active leases on the VM.
 	// +optional
 	Leased *resource.Quantity `json:"leased,omitempty"`
+	// system is what runs outside pods: OS, kubelet and container runtime.
+	// Only for VMs with a node.
+	// +optional
+	System *resource.Quantity `json:"system,omitempty"`
+	// ordinary is what is kept for pods without a lease. Only for VMs with a
+	// node.
+	// +optional
+	Ordinary *resource.Quantity `json:"ordinary,omitempty"`
 	// used is the guest's total − available.
 	// +optional
 	Used *resource.Quantity `json:"used,omitempty"`
@@ -455,7 +491,8 @@ type VMStatus struct {
 	// state: Ready or Unknown.
 	// +optional
 	State VMState `json:"state,omitempty"`
-	// conditions of the VM: PageFileEnabled (Windows VMs).
+	// conditions of the VM: PageFileEnabled (Windows VMs), PodDataFresh (VMs
+	// with a node).
 	// +optional
 	// +listType=map
 	// +listMapKey=type

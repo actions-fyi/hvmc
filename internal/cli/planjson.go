@@ -56,9 +56,12 @@ type vmJSON struct {
 	MarginBytes    int64 `json:"marginBytes"`
 	LeasedBytes    int64 `json:"leasedBytes"`
 	EffBaseBytes   int64 `json:"effBaseBytes"`
-	FloorBytes     int64 `json:"floorBytes"`
-	HeadroomBytes  int64 `json:"headroomBytes"`
-	CommittedBytes int64 `json:"committedBytes"`
+	// SystemBytes and OrdinaryBytes are absent for VMs without a node.
+	SystemBytes    *int64 `json:"systemBytes,omitempty"`
+	OrdinaryBytes  *int64 `json:"ordinaryBytes,omitempty"`
+	FloorBytes     int64  `json:"floorBytes"`
+	HeadroomBytes  int64  `json:"headroomBytes"`
+	CommittedBytes int64  `json:"committedBytes"`
 }
 
 type dynamicMemoryJSON struct {
@@ -141,6 +144,10 @@ func toVMJSON(v ledger.VMView) vmJSON {
 	if !v.ObservedAt.IsZero() {
 		at := v.ObservedAt
 		out.ObservedAt = &at
+	}
+	if v.PodData != "" {
+		system, ordinary := v.System, v.Ordinary
+		out.SystemBytes, out.OrdinaryBytes = &system, &ordinary
 	}
 	if d := v.Dynamic; d != nil {
 		out.DynamicMemory = &dynamicMemoryJSON{

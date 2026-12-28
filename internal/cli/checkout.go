@@ -60,6 +60,7 @@ type checkVMJSON struct {
 	Mode     string `json:"mode"`
 	Level    string `json:"level"`
 	PageFile string `json:"pageFile,omitempty"`
+	PodData  string `json:"podData,omitempty"`
 }
 
 type checkFindingJSON struct {
@@ -91,7 +92,7 @@ func toCheckJSON(r *checkReport) checkJSON {
 		})
 	}
 	for _, v := range r.VMs {
-		out.VMs = append(out.VMs, checkVMJSON{Name: v.Name, Node: v.Node, GuestOS: v.GuestOS, Mode: v.Mode, Level: string(v.Level), PageFile: v.PageFile})
+		out.VMs = append(out.VMs, checkVMJSON{Name: v.Name, Node: v.Node, GuestOS: v.GuestOS, Mode: v.Mode, Level: string(v.Level), PageFile: v.PageFile, PodData: v.PodData})
 	}
 	for _, f := range r.Findings {
 		out.Findings = append(out.Findings, checkFindingJSON{Level: string(f.Level), Subject: f.Subject, Message: f.Message})
@@ -167,9 +168,9 @@ func writeCheckVMs(b *strings.Builder, vms []checkVM) {
 		b.WriteString("  none\n")
 		return
 	}
-	rows := [][]string{{"NAME", "NODE", "OS", "MODE", "PAGE FILE"}}
+	rows := [][]string{{"NAME", "NODE", "OS", "MODE", "PAGE FILE", "POD DATA"}}
 	for _, v := range vms {
-		rows = append(rows, []string{v.Name, orNone(v.Node), v.GuestOS, v.Mode, orNone(v.PageFile)})
+		rows = append(rows, []string{v.Name, orNone(v.Node), v.GuestOS, v.Mode, orNone(v.PageFile), orNone(v.PodData)})
 	}
 	table(b, rows)
 }

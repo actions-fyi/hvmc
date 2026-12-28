@@ -13,10 +13,10 @@ Agents
   docker-host-1   guest  Unreachable  2026-03-04T05:05:07Z  v0.0.0-fake  unknown   unknown      -        -
 
 VMs
-  NAME            NODE            OS       MODE    PAGE FILE
-  linux-node-1    linux-node-1    linux    fixed   -
-  windows-node-1  windows-node-1  windows  static  enabled
-  docker-host-1   -               windows  static  -
+  NAME            NODE            OS       MODE    PAGE FILE  POD DATA
+  linux-node-1    linux-node-1    linux    fixed   -          fresh
+  windows-node-1  windows-node-1  windows  static  enabled    fresh
+  docker-host-1   -               windows  static  -          -
 
 Findings
   failure  agent docker-host-1: Unreachable (Unreachable: 3 consecutive health checks failed, last: agent docker-host-1: Check: context deadline exceeded (DeadlineExceeded))

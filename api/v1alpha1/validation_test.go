@@ -221,6 +221,21 @@ func TestHostConfigValidation(t *testing.T) {
 		}},
 
 		// probe only for windows/static without node
+		{name: "ordinaryMin with node", obj: func() *v1alpha1.HostConfig {
+			vm := windowsVM(v1alpha1.VMModeStatic)
+			vm.Node, vm.OrdinaryMin = "node-1", new(resource.MustParse("1Gi"))
+			return withVM(vm)
+		}},
+		{name: "ordinaryMin without node", want: "ordinaryMin requires node", obj: func() *v1alpha1.HostConfig {
+			vm := windowsVM(v1alpha1.VMModeStatic)
+			vm.OrdinaryMin = new(resource.MustParse("1Gi"))
+			return withVM(vm)
+		}},
+		{name: "ordinaryMin negative", want: "must not be negative", obj: func() *v1alpha1.HostConfig {
+			vm := windowsVM(v1alpha1.VMModeStatic)
+			vm.Node, vm.OrdinaryMin = "node-1", new(resource.MustParse("-1Gi"))
+			return withVM(vm)
+		}},
 		{name: "probe windows static", obj: func() *v1alpha1.HostConfig {
 			v := windowsVM(v1alpha1.VMModeStatic)
 			v.Probe = true

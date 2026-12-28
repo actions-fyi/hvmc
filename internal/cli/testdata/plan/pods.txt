@@ -1,0 +1,21 @@
+Host
+  host agent  Ready
+  frozen      no
+  capacity    64Gi
+  reserve     4Gi
+  committed   27Gi
+  free        42Gi
+  in flight   0
+  pool        33Gi
+
+VMs
+  NAME          MODE     STATE    ASSIGNED  USED  SYSTEM  ORDINARY  FLOOR  HEADROOM  COMMITTED  LEASED
+  linux-node-1  fixed    Ready    8Gi       2Gi   3Gi     1Gi       6Gi    2Gi       8Gi        0
+  vm-a          static   Ready    10Gi      6Gi   4Gi     3Gi       9Gi    1Gi       10Gi       0
+  vm-b          static   Missing  0         -     -       -         5Gi    -5Gi      5Gi        0
+  vm-dm         dynamic  Missing  0         -     -       -         4Gi    -4Gi      4Gi        0
+
+Queue
+  POS  REQUEST    KIND  PRIORITY  BYTES  GRANTABLE  VM            FIT  DELTA  HEADROOM  POOL  REASON
+  1    request-1  Pod   0         2Gi    yes        linux-node-1  yes  0      2Gi       33Gi  -
+  2    request-2  Pod   0         3Gi    no         linux-node-1  no   3Gi    0         33Gi  NoHeadroom

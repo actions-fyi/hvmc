@@ -145,6 +145,8 @@ func (c *converter) vm(path string, v *v1alpha1.VMSpec) ledger.VMConfig {
 		Mode:    ledger.Mode(v.Mode),
 		Base:    c.bytes(path+".base", v.Base),
 		Probe:   v.Probe,
+
+		OrdinaryMin: c.optional(path+".ordinaryMin", v.OrdinaryMin, 0),
 	}
 	if v.Margin != nil {
 		m := c.bytes(path+".margin", *v.Margin)

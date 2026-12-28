@@ -65,7 +65,8 @@
       "node": "linux-node-1",
       "guestOS": "linux",
       "mode": "static",
-      "level": "warning"
+      "level": "warning",
+      "podData": "unknown"
     }
   ],
   "findings": [

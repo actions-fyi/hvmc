@@ -45,7 +45,7 @@ func TestToLedgerConfig(t *testing.T) {
 				Reconciler:    &v1alpha1.ReconcilerSpec{PriorityOverQueue: new(false)},
 				Agents:        []v1alpha1.AgentSpec{{Name: "hyperv", Role: v1alpha1.AgentRoleHost, DNSName: "hyperv.example.com"}},
 				VMs: []v1alpha1.VMSpec{
-					{Name: "linux-node-1", Node: "linux-node-1", GuestOS: v1alpha1.GuestOSLinux, Mode: v1alpha1.VMModeFixed, Base: *qty("3Gi"), Margin: qty("2Gi")},
+					{Name: "linux-node-1", Node: "linux-node-1", GuestOS: v1alpha1.GuestOSLinux, Mode: v1alpha1.VMModeFixed, Base: *qty("3Gi"), Margin: qty("2Gi"), OrdinaryMin: qty("512Mi")},
 					{
 						Name: "vm-a", GuestOS: v1alpha1.GuestOSWindows, Mode: v1alpha1.VMModeStatic, Base: *qty("4Gi"),
 						Policy: &v1alpha1.VMPolicy{Min: *qty("6Gi"), Max: *qty("24Gi"), Grow: new(true), ShrinkHysteresis: qty("1Gi")},
@@ -59,7 +59,7 @@ func TestToLedgerConfig(t *testing.T) {
 				DMAccounting: ledger.DMAccountingAssigned, StaleAfter: time.Minute, PriorityOverQueue: false,
 				HostAgent: "hyperv",
 				VMs: []ledger.VMConfig{
-					{Name: "linux-node-1", Node: "linux-node-1", GuestOS: ledger.GuestLinux, Mode: ledger.ModeFixed, Base: 3 * gi, Margin: new(2 * gi)},
+					{Name: "linux-node-1", Node: "linux-node-1", GuestOS: ledger.GuestLinux, Mode: ledger.ModeFixed, Base: 3 * gi, Margin: new(2 * gi), OrdinaryMin: 512 * ledger.Mi},
 					{Name: "vm-a", GuestOS: ledger.GuestWindows, Mode: ledger.ModeStatic, Base: 4 * gi, Policy: &ledger.Policy{Min: 6 * gi, Max: 24 * gi}},
 					{Name: "vm-dm", GuestOS: ledger.GuestWindows, Mode: ledger.ModeDynamic, Base: 2 * gi},
 					{Name: "probe-1", GuestOS: ledger.GuestWindows, Mode: ledger.ModeStatic, Base: 2 * gi, Probe: true},

@@ -72,7 +72,7 @@ func writeVMs(b *strings.Builder, vms []ledger.VMView) {
 		b.WriteString("  none\n")
 		return
 	}
-	rows := [][]string{{"NAME", "MODE", "STATE", "ASSIGNED", "USED", "FLOOR", "HEADROOM", "COMMITTED", "LEASED"}}
+	rows := [][]string{{"NAME", "MODE", "STATE", "ASSIGNED", "USED", "SYSTEM", "ORDINARY", "FLOOR", "HEADROOM", "COMMITTED", "LEASED"}}
 	for _, v := range vms {
 		rows = append(rows, vmRow(v))
 	}
@@ -83,15 +83,19 @@ func vmRow(v ledger.VMView) []string {
 	if !v.Managed {
 		return []string{
 			string(v.Name), none, string(v.State), formatBytes(v.Assigned),
-			none, none, none, formatBytes(v.Committed), none,
+			none, none, none, none, none, formatBytes(v.Committed), none,
 		}
 	}
 	used := none
 	if v.UsedKnown {
 		used = formatBytes(v.Used)
 	}
+	system, ordinary := none, none
+	if v.PodData != "" {
+		system, ordinary = formatBytes(v.System), formatBytes(v.Ordinary)
+	}
 	return []string{
-		string(v.Name), string(v.Mode), string(v.State), formatBytes(v.Assigned), used,
+		string(v.Name), string(v.Mode), string(v.State), formatBytes(v.Assigned), used, system, ordinary,
 		formatBytes(v.Floor), formatBytes(v.Headroom), formatBytes(v.Committed), formatBytes(v.Leased),
 	}
 }

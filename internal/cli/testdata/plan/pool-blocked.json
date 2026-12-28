@@ -27,6 +27,8 @@
       "marginBytes": 2147483648,
       "leasedBytes": 0,
       "effBaseBytes": 3221225472,
+      "systemBytes": 3221225472,
+      "ordinaryBytes": 0,
       "floorBytes": 5368709120,
       "headroomBytes": 3221225472,
       "committedBytes": 8589934592
@@ -47,6 +49,8 @@
       "marginBytes": 2147483648,
       "leasedBytes": 0,
       "effBaseBytes": 4294967296,
+      "systemBytes": 4294967296,
+      "ordinaryBytes": 0,
       "floorBytes": 6442450944,
       "headroomBytes": 2147483648,
       "committedBytes": 8589934592

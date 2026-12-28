@@ -1,0 +1,155 @@
+{
+  "at": "2026-03-04T05:06:07Z",
+  "host": {
+    "hostAgentState": "Ready",
+    "frozen": false,
+    "capacityBytes": 68719476736,
+    "reserveBytes": 4294967296,
+    "freeBytes": 45097156608,
+    "committedBytes": 28991029248,
+    "inFlightBytes": 0,
+    "poolBytes": 35433480192
+  },
+  "vms": [
+    {
+      "name": "linux-node-1",
+      "managed": true,
+      "mode": "fixed",
+      "guestOS": "linux",
+      "state": "Ready",
+      "assignedBytes": 8589934592,
+      "startupBytes": 8589934592,
+      "observedAt": "2026-03-04T05:06:07Z",
+      "usedKnown": true,
+      "usedBytes": 2147483648,
+      "availableBytes": 6442450944,
+      "baseBytes": 3221225472,
+      "marginBytes": 2147483648,
+      "leasedBytes": 0,
+      "effBaseBytes": 4294967296,
+      "systemBytes": 3221225472,
+      "ordinaryBytes": 1073741824,
+      "floorBytes": 6442450944,
+      "headroomBytes": 2147483648,
+      "committedBytes": 8589934592
+    },
+    {
+      "name": "vm-a",
+      "managed": true,
+      "mode": "static",
+      "guestOS": "windows",
+      "state": "Ready",
+      "assignedBytes": 10737418240,
+      "startupBytes": 10737418240,
+      "observedAt": "2026-03-04T05:06:07Z",
+      "usedKnown": true,
+      "usedBytes": 6442450944,
+      "availableBytes": 4294967296,
+      "baseBytes": 4294967296,
+      "marginBytes": 2147483648,
+      "leasedBytes": 0,
+      "effBaseBytes": 7516192768,
+      "systemBytes": 4294967296,
+      "ordinaryBytes": 3221225472,
+      "floorBytes": 9663676416,
+      "headroomBytes": 1073741824,
+      "committedBytes": 10737418240
+    },
+    {
+      "name": "vm-b",
+      "managed": true,
+      "mode": "static",
+      "guestOS": "windows",
+      "state": "Missing",
+      "assignedBytes": 0,
+      "startupBytes": 0,
+      "usedKnown": false,
+      "usedBytes": 0,
+      "availableBytes": 0,
+      "baseBytes": 3221225472,
+      "marginBytes": 2147483648,
+      "leasedBytes": 0,
+      "effBaseBytes": 3221225472,
+      "floorBytes": 5368709120,
+      "headroomBytes": -5368709120,
+      "committedBytes": 5368709120
+    },
+    {
+      "name": "vm-dm",
+      "managed": true,
+      "mode": "dynamic",
+      "guestOS": "windows",
+      "state": "Missing",
+      "assignedBytes": 0,
+      "startupBytes": 0,
+      "usedKnown": false,
+      "usedBytes": 0,
+      "availableBytes": 0,
+      "baseBytes": 2147483648,
+      "marginBytes": 2147483648,
+      "leasedBytes": 0,
+      "effBaseBytes": 2147483648,
+      "floorBytes": 4294967296,
+      "headroomBytes": -4294967296,
+      "committedBytes": 4294967296
+    }
+  ],
+  "queue": [
+    {
+      "position": 1,
+      "id": "request-1",
+      "kind": "Pod",
+      "candidateVMs": [
+        "linux-node-1"
+      ],
+      "bytes": 2147483648,
+      "priorityClass": 0,
+      "grantable": true,
+      "fits": [
+        {
+          "vm": "linux-node-1",
+          "fits": true,
+          "deltaBytes": 0,
+          "headroomBytes": 2147483648,
+          "poolBytes": 35433480192
+        }
+      ]
+    },
+    {
+      "position": 2,
+      "id": "request-2",
+      "kind": "Pod",
+      "candidateVMs": [
+        "linux-node-1"
+      ],
+      "bytes": 3221225472,
+      "priorityClass": 0,
+      "grantable": false,
+      "blockingCause": "NoHeadroom",
+      "fits": [
+        {
+          "vm": "linux-node-1",
+          "fits": false,
+          "deltaBytes": 3221225472,
+          "headroomBytes": 0,
+          "poolBytes": 35433480192,
+          "reason": "NoHeadroom"
+        }
+      ]
+    }
+  ],
+  "agents": [
+    {
+      "name": "host",
+      "state": "Ready"
+    },
+    {
+      "name": "linux-node-1",
+      "state": "Ready"
+    },
+    {
+      "name": "vm-a",
+      "state": "Ready"
+    }
+  ]
+}

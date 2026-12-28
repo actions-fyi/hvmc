@@ -70,7 +70,8 @@
       "node": "linux-node-1",
       "guestOS": "linux",
       "mode": "fixed",
-      "level": "ok"
+      "level": "ok",
+      "podData": "fresh"
     },
     {
       "name": "windows-node-1",
@@ -78,7 +79,8 @@
       "guestOS": "windows",
       "mode": "static",
       "level": "ok",
-      "pageFile": "enabled"
+      "pageFile": "enabled",
+      "podData": "fresh"
     },
     {
       "name": "docker-host-1",

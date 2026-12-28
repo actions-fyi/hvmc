@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"sync"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -13,6 +14,8 @@ import (
 	"github.com/actions-fyi/hvmc/api/v1alpha1"
 	"github.com/actions-fyi/hvmc/internal/agentclient"
 	"github.com/actions-fyi/hvmc/internal/fake"
+	"github.com/actions-fyi/hvmc/internal/ledger"
+	"github.com/actions-fyi/hvmc/internal/podstats"
 )
 
 // DEV/CI ONLY. With --dev-fake-agents the leader runs the simulated agents
@@ -144,6 +147,75 @@ func (d *devAgents) activatePendingPolicy() {
 	if sc := sim.Scenario(); sc.PendingPolicy != nil && !sc.Host.HoldPendingPolicy {
 		_ = sim.ActivatePendingPolicy()
 	}
+}
+
+// scenario returns the simulation's current state; nil before the first
+// apply.
+func (d *devAgents) scenario() *fake.Scenario {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.sim == nil {
+		return nil
+	}
+	return d.sim.Scenario()
+}
+
+// devPods stands in for the pod watch and the kubelets: every node runs the
+// pods of the scenario, and its pod data is always fresh.
+type devPods struct {
+	dev  *devAgents
+	sink podstats.Sink
+
+	mu sync.Mutex
+	hc *v1alpha1.HostConfig
+}
+
+func (p *devPods) Configure(hc *v1alpha1.HostConfig) {
+	p.mu.Lock()
+	p.hc = hc
+	p.mu.Unlock()
+	p.observe()
+}
+
+func (p *devPods) Poll(context.Context) { p.observe() }
+
+func (p *devPods) observe() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	sc := p.dev.scenario()
+	if p.hc == nil || sc == nil {
+		return
+	}
+	for i := range p.hc.Spec.VMs {
+		if vm := &p.hc.Spec.VMs[i]; vm.Node != "" {
+			p.sink.Observe(ScenarioPods(sc, ledger.VMName(vm.Name), time.Now()))
+		}
+	}
+}
+
+func (p *devPods) Start(ctx context.Context) error {
+	t := time.NewTicker(podstats.DefaultInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-t.C:
+			p.observe()
+		}
+	}
+}
+
+// ScenarioPods is the observation of the scenario's pods on vm at the given
+// time.
+func ScenarioPods(sc *fake.Scenario, vm ledger.VMName, at time.Time) ledger.Observation {
+	o := &ledger.PodObservation{VM: vm, ObservedAt: at}
+	for _, pod := range sc.Pods {
+		if pod.VM == string(vm) {
+			o.Pods = append(o.Pods, ledger.PodUsage{Request: int64(pod.Request), WorkingSet: int64(pod.WorkingSet)})
+		}
+	}
+	return ledger.Observation{Pods: o}
 }
 
 func (d *devAgents) stop() {

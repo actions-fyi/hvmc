@@ -110,7 +110,7 @@ func TestHelp(t *testing.T) {
 func TestPlanGolden(t *testing.T) {
 	dir := filepath.Join("testdata", "plan")
 	hc := filepath.Join(dir, "hostconfig.yaml")
-	for _, scenario := range []string{"idle", "pool-blocked", "frozen"} {
+	for _, scenario := range []string{"idle", "pool-blocked", "frozen", "pods"} {
 		for _, output := range []string{"text", "json"} {
 			ext := map[string]string{"text": ".txt", "json": ".json"}[output]
 			t.Run(scenario+"/"+output, func(t *testing.T) {
@@ -160,8 +160,8 @@ func TestPlanDerivedScenario(t *testing.T) {
 	for _, want := range []string{
 		"frozen      no",
 		"pool        10Gi",
-		"linux-node-1  fixed    Ready  5Gi       3Gi   5Gi    0         5Gi        0",
-		"vm-dm         dynamic  Ready  4Gi       2Gi   4Gi    0         8Gi        0",
+		"linux-node-1  fixed    Ready  5Gi       3Gi   -       -         5Gi    0         5Gi        0",
+		"vm-dm         dynamic  Ready  4Gi       2Gi   -       -         4Gi    0         8Gi        0",
 		"no pending requests",
 	} {
 		if !strings.Contains(out, want) {

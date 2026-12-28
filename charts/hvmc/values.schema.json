@@ -129,6 +129,16 @@
       },
       "additionalProperties": false
     },
+    "kubelet": {
+      "type": "object",
+      "properties": {
+        "caConfigMap": {
+          "type": "string",
+          "description": "ConfigMap (key ca.crt) with the CA of the kubelets' serving certificates instead of the cluster CA."
+        }
+      },
+      "additionalProperties": false
+    },
     "facade": {
       "type": "object",
       "properties": {
@@ -495,6 +505,9 @@
         "margin": {
           "$ref": "#/definitions/quantity"
         },
+        "ordinaryMin": {
+          "$ref": "#/definitions/quantity"
+        },
         "policy": {
           "$ref": "#/definitions/policy"
         },
@@ -512,6 +525,11 @@
         "base"
       ],
       "additionalProperties": false,
+      "dependencies": {
+        "ordinaryMin": [
+          "node"
+        ]
+      },
       "allOf": [
         {
           "if": {

@@ -7,6 +7,8 @@ image:
 imagePullSecrets:
   - name: regcred
 replicas: 3
+kubelet:
+  caConfigMap: kubelet-ca
 metrics:
   serviceMonitor:
     enabled: true

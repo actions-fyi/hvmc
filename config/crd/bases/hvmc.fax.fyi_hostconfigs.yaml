@@ -269,6 +269,17 @@ spec:
                       maxLength: 253
                       minLength: 1
                       type: string
+                    ordinaryMin:
+                      description: |-
+                        ordinaryMin is the least memory kept for pods without a lease on this
+                        VM's node (DESIGN §3.1). Unset keeps only what those pods request or
+                        use.
+                      maxLength: 64
+                      pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                      type: string
+                      x-kubernetes-validations:
+                      - message: must not be negative
+                        rule: '!quantity(self).isLessThan(quantity(''0''))'
                     policy:
                       description: |-
                         policy enables the reconciler for a static or dynamic VM. Without it
@@ -349,6 +360,8 @@ spec:
                   - message: probe requires guestOS windows, mode static and no node
                     rule: '!has(self.probe) || !self.probe || (self.guestOS == ''windows''
                       && self.mode == ''static'' && !has(self.node))'
+                  - message: ordinaryMin requires node
+                    rule: '!has(self.ordinaryMin) || has(self.node)'
                 maxItems: 256
                 type: array
                 x-kubernetes-list-map-keys:
@@ -572,8 +585,9 @@ spec:
                       pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
                       x-kubernetes-int-or-string: true
                     conditions:
-                      description: 'conditions of the VM: PageFileEnabled (Windows
-                        VMs).'
+                      description: |-
+                        conditions of the VM: PageFileEnabled (Windows VMs), PodDataFresh (VMs
+                        with a node).
                       items:
                         description: Condition contains details for one aspect of
                           the current state of this API Resource.
@@ -657,6 +671,15 @@ spec:
                     name:
                       description: name is the Hyper-V VM name.
                       type: string
+                    ordinary:
+                      anyOf:
+                      - type: integer
+                      - type: string
+                      description: |-
+                        ordinary is what is kept for pods without a lease. Only for VMs with a
+                        node.
+                      pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                      x-kubernetes-int-or-string: true
                     startup:
                       anyOf:
                       - type: integer
@@ -667,6 +690,15 @@ spec:
                     state:
                       description: 'state: Ready or Unknown.'
                       type: string
+                    system:
+                      anyOf:
+                      - type: integer
+                      - type: string
+                      description: |-
+                        system is what runs outside pods: OS, kubelet and container runtime.
+                        Only for VMs with a node.
+                      pattern: ^(\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\+|-)?(([0-9]+(\.[0-9]*)?)|(\.[0-9]+))))?$
+                      x-kubernetes-int-or-string: true
                     used:
                       anyOf:
                       - type: integer

@@ -1,0 +1,41 @@
+# Ordinary pods on both nodes. Pods only the scenario knows: no agent reports
+# them, they stand in for the pod watch and the kubelets.
+#
+#   linux-node-1: system 3Gi (base), ordinary 1Gi: etl requests 1Gi and uses
+#     only 100Mi. Floor 3 + 1 + 2 = 6Gi, headroom 2Gi: request-1 fits,
+#     request-2 does not, and the node is fixed.
+#   vm-a: system 6 - 3 = 3Gi used outside pods, below base 4Gi; ordinary 3Gi
+#     used by a pod without a request. Floor 4 + 3 + 2 = 9Gi.
+host:
+  name: hyperv-1
+  total: 64Gi
+  overhead: 4Gi
+vms:
+  - name: linux-node-1
+    startup: 8Gi
+  - name: vm-a
+    startup: 10Gi
+guests:
+  - name: linux-node-1
+    vm: linux-node-1
+    used: 2Gi
+  - name: vm-a
+    vm: vm-a
+    os: windows
+    used: 6Gi
+    pageFile: 2Gi
+pods:
+  - name: etl
+    vm: linux-node-1
+    request: 1Gi
+    workingSet: 100Mi
+  - name: web
+    vm: vm-a
+    workingSet: 3Gi
+requests:
+  - kind: Pod
+    candidateVMs: [linux-node-1]
+    bytes: 2Gi
+  - kind: Pod
+    candidateVMs: [linux-node-1]
+    bytes: 3Gi
