@@ -2,19 +2,6 @@
 # The interfaces of the remote reusable workflows and actions this repository uses, at the commit each resolved to.
 version: 1
 remotes:
-  actions-fyi/shared-workflows/.github/workflows/_actions-lock.yml@v16.1.0:
-    sha: 8cf32c7586e1a3bbc30a232d11f2cd7e4286bb9e
-    kind: workflow
-    jobPermissions:
-      changes:
-        contents: read
-      check:
-        contents: read
-      fix:
-        contents: read
-      commit:
-        contents: read
-        id-token: write
   actions-fyi/shared-workflows/.github/workflows/_claude.yml@v17.0.0:
     sha: d830d4a643a21b5cd858732c7667bb7477c93c00
     kind: workflow
@@ -106,28 +93,6 @@ remotes:
       apt-publish:
         id-token: write
       apt-link: {}
-  actions-fyi/shared-workflows/.github/workflows/_explain.yml@v16.1.0:
-    sha: 8cf32c7586e1a3bbc30a232d11f2cd7e4286bb9e
-    kind: workflow
-    secrets:
-      CLAUDE_CODE_OAUTH_TOKEN:
-        required: true
-    jobPermissions:
-      resolve:
-        actions: read
-        pull-requests: read
-      fetch:
-        actions: read
-      explain:
-        contents: read
-      screen:
-        contents: read
-      report:
-        issues: write
-        pull-requests: write
-      resolve-report:
-        issues: write
-        pull-requests: write
   actions-fyi/shared-workflows/.github/workflows/_flowpact.yml@v17.0.0:
     sha: d830d4a643a21b5cd858732c7667bb7477c93c00
     kind: workflow
@@ -468,8 +433,8 @@ remotes:
         security-events: write
         contents: read
         actions: read
-  actions-fyi/sync-workflows/.github/workflows/_workflow-sync-dispatch.yml@v0.16.0:
-    sha: 8461166cdacd56bdfe1e2998a338277220bf2d57
+  actions-fyi/sync-workflows/.github/workflows/_workflow-sync-dispatch.yml@v0.17.0:
+    sha: 8d83f3182b99224f90d5cf2546399372e79db6fd
     kind: workflow
     inputs:
       event-type:
@@ -478,8 +443,8 @@ remotes:
     jobPermissions:
       dispatch:
         id-token: write
-  actions-fyi/sync-workflows/.github/workflows/_workflow-sync.yml@v0.16.0:
-    sha: 8461166cdacd56bdfe1e2998a338277220bf2d57
+  actions-fyi/sync-workflows/.github/workflows/_workflow-sync.yml@v0.17.0:
+    sha: 8d83f3182b99224f90d5cf2546399372e79db6fd
     kind: workflow
     inputs:
       dry-run:
