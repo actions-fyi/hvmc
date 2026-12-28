@@ -153,6 +153,8 @@ func TestEnvtestAgents(t *testing.T) {
 		t.Errorf("agent serves serial %v, want %v", served.SerialNumber, cert.SerialNumber)
 	}
 
+	// vm-a has a node, so the ledger grants on it only once its pods are known.
+	e.led.Observe(ledger.Observation{Pods: &ledger.PodObservation{VM: "vm-a", ObservedAt: e.led.Snapshot().At}})
 	e.grant("ext-a")
 	e.stop("host")
 	for range 3 {

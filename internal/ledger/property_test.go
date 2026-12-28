@@ -20,6 +20,7 @@ type world struct {
 	used      map[VMName]int64
 	dynMax    map[VMName]int64
 	unmanaged map[VMName]int64
+	pods      map[VMName][]PodUsage
 	hostTotal int64
 	hostFree  int64
 }
@@ -31,14 +32,19 @@ func drawWorld(t *rapid.T) *world {
 	cfg.PriorityOverQueue = rapid.Bool().Draw(t, "priorityOverQueue")
 	cfg.DMAccounting = rapid.SampledFrom([]DMAccounting{DMAccountingMaximum, DMAccountingAssigned}).Draw(t, "dmAccounting")
 	cfg.Step = rapid.SampledFrom([]int64{2 * Mi, 128 * Mi, 256 * Mi}).Draw(t, "step")
+	cfg.VMs[1].Node = "windows-node-1"
+	cfg.VMs[1].OrdinaryMin = rapid.Int64Range(0, 2).Draw(t, "vmBOrdinaryMinGi") * Gi
 	cfg.VMs[1].Policy.Max = rapid.Int64Range(8, 40).Draw(t, "vmBMaxGi") * Gi
 	w := &world{
 		cfg: cfg, assigned: map[VMName]int64{}, used: map[VMName]int64{},
-		dynMax: map[VMName]int64{}, unmanaged: map[VMName]int64{}, hostTotal: 128 * Gi,
+		dynMax: map[VMName]int64{}, unmanaged: map[VMName]int64{}, pods: map[VMName][]PodUsage{}, hostTotal: 128 * Gi,
 	}
 	for _, vm := range cfg.VMs {
 		w.assigned[vm.Name] = rapid.Int64Range(2*Ki, 16*Ki).Draw(t, "assignedMi-"+string(vm.Name)) * Mi
 		w.used[vm.Name] = rapid.Int64Range(0, vm.Base).Draw(t, "used-"+string(vm.Name))
+		if vm.Node != "" {
+			w.pods[vm.Name] = drawOrdinaryPods(t)
+		}
 	}
 	w.dynMax["vm-dm"] = w.assigned["vm-dm"] + rapid.Int64Range(0, 8*Ki).Draw(t, "dmHeadMi")*Mi
 	w.unmanaged["other-1"] = rapid.Int64Range(0, 8*Ki).Draw(t, "other1Mi") * Mi
@@ -52,6 +58,15 @@ func drawWorld(t *rapid.T) *world {
 	return w
 }
 
+func drawOrdinaryPods(t *rapid.T) []PodUsage {
+	return rapid.SliceOfN(rapid.Custom(func(t *rapid.T) PodUsage {
+		return PodUsage{
+			Request:    rapid.Int64Range(0, 2*Ki).Draw(t, "requestMi") * Mi,
+			WorkingSet: rapid.Int64Range(0, 2*Ki).Draw(t, "workingSetMi") * Mi,
+		}
+	}), 0, 4).Draw(t, "pods")
+}
+
 func (w *world) observations(at time.Time) []Observation {
 	o := Observation{Host: &HostObservation{Total: w.hostTotal, Free: w.hostFree, ObservedAt: at}, CompleteVMList: true}
 	var out []Observation
@@ -63,6 +78,9 @@ func (w *world) observations(at time.Time) []Observation {
 		o.VMs = append(o.VMs, vo)
 		a := w.assigned[vm.Name]
 		out = append(out, Observation{Guest: &GuestObservation{VM: vm.Name, Total: a, Available: a - w.used[vm.Name], ObservedAt: at}})
+		if vm.Node != "" {
+			out = append(out, Observation{Pods: &PodObservation{VM: vm.Name, Pods: w.pods[vm.Name], ObservedAt: at}})
+		}
 	}
 	for name, a := range w.unmanaged {
 		o.VMs = append(o.VMs, VMObservation{Name: name, Assigned: a, ObservedAt: at})

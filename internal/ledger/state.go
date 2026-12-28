@@ -127,6 +127,7 @@ const (
 	ReasonUnknownVM      Reason = "UnknownVM"
 	ReasonNotCandidate   Reason = "NotCandidate"
 	ReasonVMDataMissing  Reason = "VMDataMissing"
+	ReasonPodDataMissing Reason = "PodDataMissing"
 	ReasonVMUnknown      Reason = "VMUnknown"
 	ReasonVMBusy         Reason = "VMBusy"
 	ReasonNoHeadroom     Reason = "NoHeadroom"
@@ -173,7 +174,7 @@ func (e *NotFitError) Unwrap() error {
 		return ErrFrozen
 	case ReasonUnknownVM:
 		return ErrUnknownVM
-	case ReasonVMUnknown, ReasonVMDataMissing:
+	case ReasonVMUnknown, ReasonVMDataMissing, ReasonPodDataMissing:
 		return ErrVMUnknown
 	case ReasonVMBusy:
 		return ErrVMBusy

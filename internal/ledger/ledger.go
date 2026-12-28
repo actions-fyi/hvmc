@@ -36,6 +36,7 @@ type Observation struct {
 	// WatchVMs snapshot): host data of VMs not in it is dropped.
 	CompleteVMList bool
 	Guest          *GuestObservation
+	Pods           *PodObservation
 }
 
 // HostObservation is the host agent's GetHost result.
@@ -71,6 +72,44 @@ type GuestObservation struct {
 	CommitLimit     int64
 	CommitAvailable int64
 	ObservedAt      time.Time
+}
+
+// used is the guest's used memory; 0 without a reading.
+func (g *GuestObservation) used() int64 {
+	if g == nil {
+		return 0
+	}
+	return max(g.Total-g.Available, 0)
+}
+
+// PodObservation is every pod that occupies memory on the node of a VM. The
+// pod set may be newer than ObservedAt: a pod bound since the last usage
+// reading is sent with that reading's ObservedAt.
+type PodObservation struct {
+	VM   VMName
+	Pods []PodUsage
+	// ObservedAt is the time of the working sets (the kubelet reading).
+	ObservedAt time.Time
+}
+
+func (p *PodObservation) workingSet() int64 {
+	var sum int64
+	for _, pod := range p.Pods {
+		sum += pod.WorkingSet
+	}
+	return sum
+}
+
+// PodUsage is one pod bound to a node.
+type PodUsage struct {
+	// Lease is the request of a pod with a hvmc.fax.fyi/ram limit, empty for
+	// ordinary pods. While that request holds memory the pod counts through
+	// its lease, otherwise as an ordinary pod.
+	Lease RequestID
+	// Request is the pod's effective memory request; for a pod with a
+	// hvmc.fax.fyi/ram limit it is that limit.
+	Request    int64
+	WorkingSet int64
 }
 
 // Ledger is the RAM ledger. Create it with New or Rebuild.
@@ -111,6 +150,12 @@ type vmState struct {
 	dynamic    *DynamicMemory
 	observedAt time.Time
 	guest      *GuestObservation
+	pods       *PodObservation
+	// nonPodUsed is used − podUsed when both readings were last fresh.
+	nonPodUsed int64
+	// heldPods are the pods counted as ordinary when the pod data was last
+	// fresh, or the larger set a stale observation has raised them to.
+	heldPods []PodUsage
 	// hold keeps a possibly applied grow counted until the VM is observed
 	// after holdSince.
 	holdTarget int64
@@ -208,6 +253,9 @@ func (l *Ledger) observe(o Observation) {
 	if o.Guest != nil {
 		l.observeGuest(o.Guest)
 	}
+	if o.Pods != nil {
+		l.observePods(o.Pods)
+	}
 }
 
 // observeHost applies host data unless newer data is present.
@@ -228,7 +276,7 @@ func (l *Ledger) forgetUnlisted(listed map[VMName]bool) {
 			continue
 		}
 		v.hostSeen, v.assigned, v.startup, v.dynamic = false, 0, 0, nil
-		if v.guest == nil && v.shrink == nil && v.holdTarget == 0 {
+		if v.guest == nil && v.pods == nil && v.shrink == nil && v.holdTarget == 0 {
 			delete(l.vms, name)
 		}
 	}
@@ -240,6 +288,35 @@ func (l *Ledger) observeGuest(g *GuestObservation) {
 	if v.guest == nil || !g.ObservedAt.Before(v.guest.ObservedAt) {
 		cp := *g
 		v.guest = &cp
+		l.holdNonPodUsed(v)
+	}
+}
+
+// observePods applies pod data unless newer data is present.
+func (l *Ledger) observePods(p *PodObservation) {
+	v := l.vm(p.VM)
+	if v.pods != nil && p.ObservedAt.Before(v.pods.ObservedAt) {
+		return
+	}
+	cp := *p
+	cp.Pods = slices.Clone(p.Pods)
+	v.pods = &cp
+	l.holdNonPodUsed(v)
+
+	ordinary := slices.DeleteFunc(slices.Clone(p.Pods), func(u PodUsage) bool {
+		return u.Lease != "" && l.holdsMemory(u.Lease)
+	})
+	if l.fresh(l.clk.Now(), p.ObservedAt) ||
+		ordinaryOf(0, ordinary, l.holdsMemory) > ordinaryOf(0, v.heldPods, l.holdsMemory) {
+		v.heldPods = ordinary
+	}
+}
+
+// holdNonPodUsed updates used − podUsed while both readings are fresh.
+func (l *Ledger) holdNonPodUsed(v *vmState) {
+	now := l.clk.Now()
+	if v.guest != nil && v.pods != nil && l.fresh(now, v.guest.ObservedAt) && l.fresh(now, v.pods.ObservedAt) {
+		v.nonPodUsed = v.guest.used() - v.pods.workingSet()
 	}
 }
 
@@ -301,12 +378,25 @@ const (
 	// VMReady: fresh host and guest data, guest agent Ready.
 	VMReady VMState = "Ready"
 	// VMUnknown: guest agent not Ready or guest data missing/stale; only
-	// grants without resize (delta == 0) are allowed (§4.8).
+	// grants without resize (delta == 0) are allowed (§4.8). Also a VM with a
+	// node whose pods were never observed; nothing is granted on it (§3.1).
 	VMUnknown VMState = "Unknown"
 	// VMMissing: no fresh host data for the VM; nothing is granted on it.
 	VMMissing VMState = "Missing"
 	// VMUnmanaged: reported by the host but not in Config.VMs.
 	VMUnmanaged VMState = "Unmanaged"
+)
+
+// PodDataState is the state of a VM's pod data; empty for VMs without a node.
+type PodDataState string
+
+// Pod data states.
+const (
+	PodDataFresh PodDataState = "Fresh"
+	// PodDataStale: the last known values stay in use, shrinks are refused.
+	PodDataStale PodDataState = "Stale"
+	// PodDataMissing: never observed since the ledger was created.
+	PodDataMissing PodDataState = "Missing"
 )
 
 // Snapshot is a consistent read-only view of the ledger.
@@ -357,10 +447,16 @@ type VMView struct {
 	Base        int64
 	Margin      int64
 	Leased      int64
-	EffBase     int64
-	Floor       int64
-	Headroom    int64
-	Committed   int64
+	// EffBase is the memory counted outside leases: System + Ordinary on a VM
+	// with a node, max(base, used − leased) on others.
+	EffBase int64
+	// System, Ordinary and PodData are set only for VMs with a node.
+	System    int64
+	Ordinary  int64
+	PodData   PodDataState
+	Floor     int64
+	Headroom  int64
+	Committed int64
 }
 
 // LeaseView is one non-terminal request.

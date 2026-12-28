@@ -27,7 +27,29 @@ func effBaseOf(base, used int64, usedKnown bool, leased int64) int64 {
 	return max(base, used-leased)
 }
 
-// floorOf = effBase + leased + margin.
+// systemOf = max(base, used − podUsed): the OS, kubelet and container runtime
+// of a VM with a node. nonPodUsed is used − podUsed.
+func systemOf(base, nonPodUsed int64) int64 { return max(base, nonPodUsed) }
+
+// ordinaryOf = max(ordinaryMin, Σ max(request, working set)) over the pods
+// that hold no lease; leased reports whether a request holds memory.
+func ordinaryOf(ordinaryMin int64, pods []PodUsage, leased func(RequestID) bool) int64 {
+	var sum int64
+	for _, p := range pods {
+		if p.Lease == "" || !leased(p.Lease) {
+			sum += max(p.Request, p.WorkingSet)
+		}
+	}
+	return max(ordinaryMin, sum)
+}
+
+// nodeFloorOf = max(system + ordinary + leased, used) + margin, the floor of a
+// VM with a node.
+func nodeFloorOf(system, ordinary, leased, used, margin int64) int64 {
+	return max(system+ordinary+leased, used) + margin
+}
+
+// floorOf = effBase + leased + margin, the floor of a VM without a node.
 func floorOf(effBase, leased, margin int64) int64 { return effBase + leased + margin }
 
 // committedInput are the inputs of committedOf.
@@ -97,6 +119,9 @@ type vmQ struct {
 	margin        int64
 	leased        int64
 	effBase       int64
+	system        int64
+	ordinary      int64
+	podData       PodDataState
 	floor         int64
 	headroom      int64
 	committed     int64
@@ -112,6 +137,7 @@ func (q *vmQ) view(name VMName) VMView {
 		UsedKnown: q.usedKnown, Used: q.used, Available: q.available,
 		GuestTotal: q.guestTotal, CommitLimit: q.commitLimit,
 		Base: q.cfg.Base, Margin: q.margin, Leased: q.leased, EffBase: q.effBase,
+		System: q.system, Ordinary: q.ordinary, PodData: q.podData,
 		Floor: q.floor, Headroom: q.headroom, Committed: q.committed,
 	}
 	if q.dynamic != nil {
@@ -232,13 +258,17 @@ func (l *Ledger) vmQuantities(name VMName, now time.Time, a *vmAgg) *vmQ {
 	}
 	if g := v.guest; g != nil && l.fresh(now, g.ObservedAt) {
 		q.usedKnown = true
-		q.used = max(g.Total-g.Available, 0)
+		q.used = g.used()
 		q.available = g.Available
 		q.guestTotal, q.commitLimit = g.Total, g.CommitLimit
 	}
 	q.margin = l.cfg.margin(cfg)
-	q.effBase = effBaseOf(cfg.Base, q.used, q.usedKnown, q.leased)
-	q.floor = floorOf(q.effBase, q.leased, q.margin)
+	if cfg.Node == "" {
+		q.effBase = effBaseOf(cfg.Base, q.used, q.usedKnown, q.leased)
+		q.floor = floorOf(q.effBase, q.leased, q.margin)
+	} else {
+		l.nodeQuantities(q, v, now)
+	}
 
 	target := a.target
 	if v.holdTarget > 0 {
@@ -264,12 +294,41 @@ func (l *Ledger) vmQuantities(name VMName, now time.Time, a *vmAgg) *vmQ {
 	switch {
 	case !q.assignedFresh:
 		q.state = VMMissing
-	case !q.usedKnown || l.agentState(cfg.GuestAgent) != AgentReady:
+	case !q.usedKnown || l.agentState(cfg.GuestAgent) != AgentReady || q.podData == PodDataMissing:
 		q.state = VMUnknown
 	default:
 		q.state = VMReady
 	}
 	return q
+}
+
+// nodeQuantities sets the pod-aware quantities of a VM with a node. Values
+// whose readings are stale keep their last known value, so stale data never
+// lowers the floor (§3.1).
+func (l *Ledger) nodeQuantities(q *vmQ, v *vmState, now time.Time) {
+	q.system = systemOf(q.cfg.Base, v.nonPodUsed)
+	q.ordinary = q.cfg.OrdinaryMin
+	switch {
+	case v.pods == nil:
+		q.podData = PodDataMissing
+	case l.fresh(now, v.pods.ObservedAt):
+		q.podData = PodDataFresh
+		q.ordinary = ordinaryOf(q.cfg.OrdinaryMin, v.pods.Pods, l.holdsMemory)
+	default:
+		q.podData = PodDataStale
+		q.ordinary = max(
+			ordinaryOf(q.cfg.OrdinaryMin, v.pods.Pods, l.holdsMemory),
+			ordinaryOf(q.cfg.OrdinaryMin, v.heldPods, l.holdsMemory),
+		)
+	}
+	q.effBase = q.system + q.ordinary
+	q.floor = nodeFloorOf(q.system, q.ordinary, q.leased, v.guest.used(), q.margin)
+}
+
+// holdsMemory reports whether request id is a lease that counts in leased(vm).
+func (l *Ledger) holdsMemory(id RequestID) bool {
+	le, ok := l.leases[id]
+	return ok && le.phase.holdsMemory()
 }
 
 func dynMax(d *DynamicMemory) int64 {

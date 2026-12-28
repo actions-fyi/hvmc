@@ -33,6 +33,8 @@ func (l *Ledger) ReserveShrink(vm VMName, target int64) (ShrinkReservation, erro
 		return ShrinkReservation{}, fmt.Errorf("%w: %s is %s", ErrNotResizable, vm, q.cfg.Mode)
 	case q.state != VMReady:
 		return ShrinkReservation{}, fmt.Errorf("%w: %s is %s", ErrVMUnknown, vm, q.state)
+	case q.podData == PodDataStale:
+		return ShrinkReservation{}, fmt.Errorf("%w: %s has stale pod data", ErrVMUnknown, vm)
 	case q.busy:
 		return ShrinkReservation{}, fmt.Errorf("%w: %s", ErrVMBusy, vm)
 	}
