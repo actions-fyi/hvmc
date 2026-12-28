@@ -15,6 +15,14 @@ rules:
   - apiGroups: [""]
     resources: [nodes]
     verbs: [get, list, watch]
+  # The pods on every node and what they use, for the node budgets (DESIGN
+  # §4.8). nodes/stats is the kubelet's own check for GET /stats/summary.
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [nodes/stats]
+    verbs: [get]
   # Events about cluster-scoped objects (HostConfig, Nodes) are recorded in the
   # "default" namespace; patch lets the recorder aggregate repeated events.
   - apiGroups: ["", events.k8s.io]
@@ -66,7 +74,7 @@ rules:
   # The leader labels its own pod hvmc.fax.fyi/leader=true (DESIGN §6).
   - apiGroups: [""]
     resources: [pods]
-    verbs: [get, list, watch, patch]
+    verbs: [patch]
   # Leader election (DESIGN §6) on the chart's Lease, which the coordinator
   # only updates.
   - apiGroups: [coordination.k8s.io]

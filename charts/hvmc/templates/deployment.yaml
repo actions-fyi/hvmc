@@ -57,6 +57,9 @@ spec:
             {{- with .Values.pki.existingCASecret }}
             - --existing-ca-secret={{ . }}
             {{- end }}
+            {{- if .Values.kubelet.caConfigMap }}
+            - --kubelet-ca-file=/etc/hvmc/kubelet-ca/ca.crt
+            {{- end }}
             {{- if .Values.devFakeAgents }}
             # DEV/CI ONLY: simulated agents (values.devFakeAgents).
             - --dev-fake-agents
@@ -110,10 +113,20 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            {{- if .Values.kubelet.caConfigMap }}
+            - name: kubelet-ca
+              mountPath: /etc/hvmc/kubelet-ca
+              readOnly: true
+            {{- end }}
       volumes:
         - name: tmp
           emptyDir:
             sizeLimit: 64Mi
+        {{- with .Values.kubelet.caConfigMap }}
+        - name: kubelet-ca
+          configMap:
+            name: {{ . }}
+        {{- end }}
       # The image is linux/amd64 only; clusters with Windows nodes are the
       # normal case for hvmc.
       nodeSelector:

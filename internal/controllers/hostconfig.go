@@ -35,6 +35,10 @@ type Components struct {
 	Ledger  *ledger.Ledger
 	Tracker *agentclient.Tracker
 	Entries *agentclient.ServiceEntries
+	// PodData observes the pods on the VMs that are nodes.
+	PodData interface {
+		Configure(hc *v1alpha1.HostConfig)
+	}
 	// SetEvents points the tracker's events at a HostConfig object; nil
 	// drops them.
 	SetEvents func(agentclient.EventEmitter)
@@ -153,6 +157,7 @@ func (r *HostConfigReconciler) Reconcile(ctx context.Context, req reconcile.Requ
 		}
 	}
 	comps.Ledger.Configure(cfg)
+	comps.PodData.Configure(&hc)
 	comps.Entries.Configure(&hc)
 	if err := comps.Tracker.Configure(ctx, &hc); err != nil {
 		// Address errors leave the agent tracked (it turns Unreachable);
@@ -177,6 +182,7 @@ func (r *HostConfigReconciler) removed(ctx context.Context) error {
 	r.uid = ""
 	r.mu.Unlock()
 	comps.SetEvents(nil)
+	comps.PodData.Configure(nil)
 	comps.Entries.Configure(nil)
 	if comps.BeforeConfigure != nil {
 		if err := comps.BeforeConfigure(ctx, nil); err != nil {

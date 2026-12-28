@@ -33,6 +33,7 @@ import (
 	"github.com/actions-fyi/hvmc/internal/hostconfig"
 	"github.com/actions-fyi/hvmc/internal/ledger"
 	"github.com/actions-fyi/hvmc/internal/pki"
+	"github.com/actions-fyi/hvmc/internal/podstats"
 )
 
 // retryInterval paces the leader sequence's waits and retries.
@@ -42,6 +43,7 @@ const retryInterval = time.Second
 type Coordinator struct {
 	opts Options
 	cfg  runConfig
+	rc   *rest.Config
 	mgr  manager.Manager
 	log  logr.Logger
 
@@ -64,6 +66,7 @@ type runConfig struct {
 	skipNameValidation bool
 	statusWrites       func()
 	afterRebuild       func()
+	kubeletPort        int
 }
 
 // Option adjusts how New runs the coordinator. Options exist for tests and
@@ -143,7 +146,7 @@ func New(rc *rest.Config, opts Options, log logr.Logger, o ...Option) (*Coordina
 		return nil, fmt.Errorf("register agent metrics: %w", err)
 	}
 	c := &Coordinator{
-		opts: opts, cfg: cfg, mgr: mgr, log: log,
+		opts: opts, cfg: cfg, rc: rc, mgr: mgr, log: log,
 		gate: &enrollGate{}, sink: &ledgerSink{}, events: &emitter{}, metrics: metrics,
 		leases: NewMemoryLeaseSource(mgr.GetAPIReader()),
 	}
@@ -242,6 +245,17 @@ func (l *leader) Start(ctx context.Context) error {
 	}
 	defer p.pool.Close()
 	defer l.c.gate.set(nil)
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	if p.podWatch != nil {
+		wg.Go(func() {
+			if err := p.podWatch.Start(ctx); err != nil && ctx.Err() == nil {
+				log.Error(err, "pod watch stopped")
+			}
+		})
+	}
 	led, ok := l.rebuild(ctx, log, p)
 	if !ok {
 		return nil
@@ -257,6 +271,17 @@ type prepared struct {
 	clientCert *pki.Reloader
 	pool       *agentclient.Pool
 	tracker    *agentclient.Tracker
+	podData    podData
+	podWatch   *podstats.Watch // nil with dev fake agents
+}
+
+// podData observes the pods on the nodes: podstats.Collector, or devPods with
+// the dev fake agents.
+type podData interface {
+	manager.Runnable
+	Configure(hc *v1alpha1.HostConfig)
+	// Poll observes every node once.
+	Poll(ctx context.Context)
 }
 
 // prepare clears stale leader labels, waits for HostConfig, loads the CA,
@@ -303,14 +328,51 @@ func (l *leader) prepare(ctx context.Context, log logr.Logger) (*prepared, error
 	if err := tracker.Configure(ctx, hc); err != nil {
 		log.Error(err, "configure agents")
 	}
-	return &prepared{hc: hc, cfg: cfg, clientCert: clientCert, pool: pool, tracker: tracker}, nil
+	p := &prepared{hc: hc, cfg: cfg, clientCert: clientCert, pool: pool, tracker: tracker}
+	if err := retry(ctx, log, "set up pod data", func() error { return l.podData(ctx, log, p) }); err != nil {
+		pool.Close()
+		return nil, err
+	}
+	p.podData.Configure(hc)
+	return p, nil
 }
 
-// rebuild polls every agent once and rebuilds the ledger from the
-// persisted leases and those fresh observations (DESIGN §3.5). Recovery
-// actions are only logged until the lease store (M3) carries them out.
+// podData sets up the source of pod data (DESIGN §4.8).
+func (l *leader) podData(ctx context.Context, log logr.Logger, p *prepared) error {
+	c := l.c
+	if c.dev != nil {
+		p.podData = &devPods{dev: c.dev, sink: c.sink}
+		return nil
+	}
+	k := c.mgr.GetClient()
+	kubelet, err := podstats.NewKubelet(c.rc, c.opts.KubeletCAFile, func(ctx context.Context, node string) (string, error) {
+		return agentclient.AgentHost(ctx, k, agentclient.Endpoint{Name: node, Node: node})
+	})
+	if err != nil {
+		return err
+	}
+	if c.cfg.kubeletPort != 0 {
+		kubelet.Port = c.cfg.kubeletPort
+	}
+	var collector *podstats.Collector
+	watch, err := podstats.NewWatch(ctx, c.rc, c.mgr.GetScheme(), func(node string) { collector.PodsChanged(node) })
+	if err != nil {
+		return err
+	}
+	collector = podstats.NewCollector(podstats.Options{Pods: watch, Usage: kubelet, Sink: c.sink, Log: log.WithName("podstats")})
+	p.podData, p.podWatch = collector, watch
+	return nil
+}
+
+// rebuild polls every agent and every node's pod data once and rebuilds the
+// ledger from the persisted leases and those fresh observations (DESIGN
+// §3.5). Recovery actions are only logged until the lease store (M3) carries
+// them out.
 func (l *leader) rebuild(ctx context.Context, log logr.Logger, p *prepared) (*ledger.Ledger, bool) {
+	var wg sync.WaitGroup
+	wg.Go(func() { p.podData.Poll(ctx) })
 	p.tracker.Poll(ctx)
+	wg.Wait()
 	var records []ledger.LeaseRecord
 	if retry(ctx, log, "list MemoryLeases", func() error {
 		var err error
@@ -355,7 +417,7 @@ func (l *leader) run(ctx context.Context, log logr.Logger, p *prepared, led *led
 	defer wg.Wait()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	runnables := []manager.Runnable{p.tracker, entries, status, p.clientCert}
+	runnables := []manager.Runnable{p.tracker, p.podData, entries, status, p.clientCert}
 	if c.dev != nil {
 		runnables = append(runnables, manager.RunnableFunc(l.devLoop))
 	}
@@ -367,7 +429,7 @@ func (l *leader) run(ctx context.Context, log logr.Logger, p *prepared, led *led
 		})
 	}
 	c.comps.Store(&controllers.Components{
-		Ledger: led, Tracker: p.tracker, Entries: entries, SetEvents: c.events.set, BeforeConfigure: l.configureDev,
+		Ledger: led, Tracker: p.tracker, Entries: entries, PodData: p.podData, SetEvents: c.events.set, BeforeConfigure: l.configureDev,
 	})
 	defer c.comps.Store(nil)
 	if c.cfg.afterRebuild != nil {

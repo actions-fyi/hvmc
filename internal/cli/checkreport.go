@@ -56,6 +56,9 @@ const (
 	policyFailed     = "proposal-failed"
 	pageFileEnabled  = "enabled"
 	pageFileDisabled = "disabled"
+	podDataFresh     = "fresh"
+	podDataStale     = "stale"
+	podDataMissing   = "missing"
 	unknown          = "unknown"
 )
 
@@ -117,6 +120,9 @@ type checkVM struct {
 	// PageFile (Windows VMs mapped to a node): enabled, disabled or
 	// unknown; empty where it does not apply.
 	PageFile string
+	// PodData (VMs mapped to a node): fresh, stale, missing or unknown;
+	// empty where it does not apply.
+	PodData string
 }
 
 type checkFinding struct {
@@ -314,10 +320,40 @@ func checkVMs(r *checkReport, hc *v1alpha1.HostConfig) []checkVM {
 						"Windows node %s has no page file: its commit limit equals its RAM, so kubelet eviction acts earlier than expected (DESIGN §10)", vm.Node)
 				}
 			}
+			v.PodData = podDataOf(status[vm.Name].Conditions)
+			v.Level = worst(v.Level, podDataLevel(r, subject, vm.Node, v.PodData))
 		}
 		out = append(out, v)
 	}
 	return out
+}
+
+// podDataLevel reports a node whose pods the coordinator does not know.
+func podDataLevel(r *checkReport, subject, node, state string) level {
+	switch state {
+	case podDataStale:
+		return r.add(levelWarning, subject,
+			"pod data of node %s is stale: its last known values stay in use and the VM is not shrunk (DESIGN §3.1)", node)
+	case podDataMissing:
+		return r.add(levelFailure, subject,
+			"no pod data of node %s since the coordinator leader started: the VM gets no new grants; the coordinator's log has the cause (DESIGN §4.8)", node)
+	default:
+		return levelOK
+	}
+}
+
+func podDataOf(conds []metav1.Condition) string {
+	c := meta.FindStatusCondition(conds, v1alpha1.ConditionPodDataFresh)
+	switch {
+	case c == nil:
+		return unknown
+	case c.Status == metav1.ConditionTrue:
+		return podDataFresh
+	case c.Reason == v1alpha1.ReasonPodDataStale:
+		return podDataStale
+	default:
+		return podDataMissing
+	}
 }
 
 func pageFileOf(conds []metav1.Condition) string {

@@ -247,6 +247,7 @@ func vmStatus(v ledger.VMView, prev []metav1.Condition, gen int64) v1alpha1.VMSt
 	if v.UsedKnown {
 		out.Used, out.Available = bytes(v.Used), bytes(v.Available)
 	}
+	podDataStatus(&out, v, gen)
 	if v.GuestOS == ledger.GuestWindows && v.UsedKnown && v.CommitLimit > 0 {
 		if v.CommitLimit > v.GuestTotal {
 			setCondition(&out.Conditions, v1alpha1.ConditionPageFileEnabled, true, v1alpha1.ReasonPageFileEnabled,
@@ -257,6 +258,28 @@ func vmStatus(v ledger.VMView, prev []metav1.Condition, gen int64) v1alpha1.VMSt
 		}
 	}
 	return out
+}
+
+// podDataStatus sets what only a VM with a node has: system and ordinary once
+// its pods were observed, and the PodDataFresh condition.
+func podDataStatus(out *v1alpha1.VMStatus, v ledger.VMView, gen int64) {
+	if v.PodData == "" {
+		meta.RemoveStatusCondition(&out.Conditions, v1alpha1.ConditionPodDataFresh)
+		return
+	}
+	if v.PodData != ledger.PodDataMissing {
+		out.System, out.Ordinary = bytes(v.System), bytes(v.Ordinary)
+	}
+	switch v.PodData {
+	case ledger.PodDataFresh:
+		setCondition(&out.Conditions, v1alpha1.ConditionPodDataFresh, true, v1alpha1.ReasonPodDataFresh, "", gen)
+	case ledger.PodDataStale:
+		setCondition(&out.Conditions, v1alpha1.ConditionPodDataFresh, false, v1alpha1.ReasonPodDataStale,
+			"the last kubelet reading is older than staleAfter; the last known values stay in use", gen)
+	default:
+		setCondition(&out.Conditions, v1alpha1.ConditionPodDataFresh, false, v1alpha1.ReasonPodDataMissing,
+			"no pod data since the coordinator leader started; its log has the cause", gen)
+	}
 }
 
 func reasonOfHost(s ledger.AgentState) string {

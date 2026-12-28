@@ -120,6 +120,17 @@ func agentEntry(hc *v1alpha1.HostConfig, name string) *v1alpha1.AgentStatus {
 	panic("no agent " + name)
 }
 
+// addNode adds a healthy fixed Linux node whose VM entry has condition c.
+func addNode(hc *v1alpha1.HostConfig, c metav1.Condition) {
+	hc.Spec.VMs = append(hc.Spec.VMs, v1alpha1.VMSpec{
+		Name: "linux-node-1", Node: "linux-node-1", GuestOS: v1alpha1.GuestOSLinux, Mode: v1alpha1.VMModeFixed, Base: resource.MustParse("3Gi"),
+	})
+	node := agentEntry(hc, "docker-host-1").DeepCopy()
+	node.Name = "linux-node-1"
+	hc.Status.Agents = append(hc.Status.Agents, *node)
+	hc.Status.VMs = append(hc.Status.VMs, v1alpha1.VMStatus{Name: "linux-node-1", State: v1alpha1.VMStateReady, Conditions: []metav1.Condition{c}})
+}
+
 // TestCheckGoldenHandWritten covers what the dev fake agents cannot
 // produce: certificates (they serve without TLS) and a spec validation
 // rejects.
@@ -169,6 +180,12 @@ func TestCheckGoldenHandWritten(t *testing.T) {
 				Conditions: []metav1.Condition{cond(v1alpha1.ConditionReady, metav1.ConditionTrue, "Serving", "")},
 			})
 		}, ExitOK},
+		{"pod-data-stale", func(hc *v1alpha1.HostConfig) {
+			addNode(hc, cond(v1alpha1.ConditionPodDataFresh, metav1.ConditionFalse, v1alpha1.ReasonPodDataStale, ""))
+		}, ExitOK},
+		{"pod-data-missing", func(hc *v1alpha1.HostConfig) {
+			addNode(hc, cond(v1alpha1.ConditionPodDataFresh, metav1.ConditionFalse, v1alpha1.ReasonPodDataMissing, ""))
+		}, ExitFailure},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

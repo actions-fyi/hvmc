@@ -480,6 +480,11 @@ func (in *VMSpec) DeepCopyInto(out *VMSpec) {
 		x := (*in).DeepCopy()
 		*out = &x
 	}
+	if in.OrdinaryMin != nil {
+		in, out := &in.OrdinaryMin, &out.OrdinaryMin
+		x := (*in).DeepCopy()
+		*out = &x
+	}
 	if in.Policy != nil {
 		in, out := &in.Policy, &out.Policy
 		*out = new(VMPolicy)
@@ -527,6 +532,16 @@ func (in *VMStatus) DeepCopyInto(out *VMStatus) {
 	}
 	if in.Leased != nil {
 		in, out := &in.Leased, &out.Leased
+		x := (*in).DeepCopy()
+		*out = &x
+	}
+	if in.System != nil {
+		in, out := &in.System, &out.System
+		x := (*in).DeepCopy()
+		*out = &x
+	}
+	if in.Ordinary != nil {
+		in, out := &in.Ordinary, &out.Ordinary
 		x := (*in).DeepCopy()
 		*out = &x
 	}

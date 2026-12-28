@@ -309,6 +309,31 @@ func TestPageFileCondition(t *testing.T) {
 	}
 }
 
+// TestPodDataStatus: only VMs with a node have pod data; system and ordinary
+// appear once it was observed.
+func TestPodDataStatus(t *testing.T) {
+	for _, tc := range []struct {
+		state ledger.PodDataState
+		want  string // condition status and reason, system, ordinary
+	}{
+		{"", "- <nil> <nil>"},
+		{ledger.PodDataFresh, "True/PodDataFresh 3Gi 1Gi"},
+		{ledger.PodDataStale, "False/PodDataStale 3Gi 1Gi"},
+		{ledger.PodDataMissing, "False/PodDataMissing <nil> <nil>"},
+	} {
+		// The previous condition is one the state must replace or remove.
+		prev := []metav1.Condition{{Type: v1alpha1.ConditionPodDataFresh, Status: metav1.ConditionUnknown, Reason: "Old"}}
+		st := vmStatus(ledger.VMView{Name: "vm", Managed: true, PodData: tc.state, System: 3 << 30, Ordinary: 1 << 30}, prev, 1)
+		cond := "-"
+		if c := meta.FindStatusCondition(st.Conditions, v1alpha1.ConditionPodDataFresh); c != nil {
+			cond = string(c.Status) + "/" + c.Reason
+		}
+		if got := fmt.Sprintf("%s %v %v", cond, st.System, st.Ordinary); got != tc.want {
+			t.Errorf("state %q: %s, want %s", tc.state, got, tc.want)
+		}
+	}
+}
+
 // TestDevApplyUnchanged: re-applying an unchanged scenario keeps the policy
 // the coordinator proposed; a changed one replaces the simulation's state.
 func TestDevApplyUnchanged(t *testing.T) {

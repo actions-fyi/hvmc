@@ -60,6 +60,23 @@ type Scenario struct {
 	VMs []VMSpec `json:"vms,omitempty"`
 	// Guests are the guest agents.
 	Guests []GuestSpec `json:"guests,omitempty"`
+	// Pods are the ordinary pods on the VMs that are Kubernetes nodes. No
+	// agent reports them: they stand in for the pod watch and the kubelets.
+	Pods []PodSpec `json:"pods,omitempty"`
+}
+
+// PodSpec is one pod without a lease on a node.
+type PodSpec struct {
+	// Name identifies the pod in the scenario.
+	Name string `json:"name"`
+	// VM is the VM whose node the pod runs on; the pod counts only if
+	// HostConfig maps that VM to a node.
+	VM string `json:"vm"`
+	// Request is the pod's effective memory request.
+	Request Bytes `json:"request,omitempty"`
+	// WorkingSet is the memory the pod uses; it is part of the guest's used
+	// memory.
+	WorkingSet Bytes `json:"workingSet,omitempty"`
 }
 
 // AgentBehaviour holds the scripted behaviours every agent role supports.
@@ -402,6 +419,7 @@ func (sc *Scenario) Validate() error {
 	sc.validatePolicies(&p)
 	sc.validateVMs(&p)
 	sc.validateGuests(&p)
+	sc.validatePods(&p)
 	return errors.Join(p.errs...)
 }
 
@@ -442,6 +460,17 @@ func (sc *Scenario) validateVMs(p *problems) {
 	h := sc.Host
 	p.check(h.Total > 0 && sumAssigned+h.Overhead > h.Total,
 		"host: overhead %s plus assigned memory %s exceed total %s", h.Overhead, sumAssigned, h.Total)
+}
+
+func (sc *Scenario) validatePods(p *problems) {
+	names := map[string]bool{}
+	for _, pod := range sc.Pods {
+		p.check(pod.Name == "", "pod name is required")
+		p.check(names[pod.Name], "pod %q: duplicate name", pod.Name)
+		names[pod.Name] = true
+		p.check(sc.vm(pod.VM) == nil, "pod %q: vm %q does not exist", pod.Name, pod.VM)
+		p.check(pod.Request < 0 || pod.WorkingSet < 0, "pod %q: quantities must not be negative", pod.Name)
+	}
 }
 
 func (sc *Scenario) validateGuests(p *problems) {

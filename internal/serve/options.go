@@ -37,6 +37,9 @@ type Options struct {
 	HostConfigConfigMap string
 	// ExistingCASecret names an operator-provided CA Secret.
 	ExistingCASecret string
+	// KubeletCAFile holds the CA certificates that sign the kubelets' serving
+	// certificates; empty: the cluster CA of the ServiceAccount.
+	KubeletCAFile string
 	// DevFakeAgents runs in-process fake agents (dev and CI only).
 	DevFakeAgents bool
 
@@ -54,6 +57,7 @@ func (o *Options) AddFlags(fs *pflag.FlagSet) {
 	fs.StringVar(&o.HealthAddr, "health-probe-bind-address", ":8081", "address of /healthz and /readyz")
 	fs.StringVar(&o.HostConfigConfigMap, "hostconfig-configmap", "", "ConfigMap holding the chart-rendered HostConfig (key hostconfig.yaml); empty when HostConfig is managed directly")
 	fs.StringVar(&o.ExistingCASecret, "existing-ca-secret", "", "operator-provided CA Secret (kubernetes.io/tls) instead of the generated hvmc-ca")
+	fs.StringVar(&o.KubeletCAFile, "kubelet-ca-file", "", "CA certificates (PEM) that sign the kubelets' serving certificates; empty: the cluster CA")
 	fs.BoolVar(&o.DevFakeAgents, "dev-fake-agents", false, "DEV/CI ONLY: run in-process fake agents instead of connecting to real ones")
 }
 
