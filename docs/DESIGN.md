@@ -179,7 +179,7 @@ fits(r, vm)     = delta(r, vm) == 0  OR  pool ≥ delta(r, vm)
 Example: the OS uses 3 GiB, ordinary pods 6 GiB, and a job with an 8 GiB lease uses 2 GiB so far. With a margin of 2 GiB, `floor` is 3 + 6 + 8 + 2 = 19 GiB. `used − leased` alone would see 11 − 8 = 3 GiB of other usage and arrive at 13 GiB, because it is too low whenever a lease is not fully used. A VM without a `node` keeps that weakness, since hvmc cannot tell its workloads apart: its `base` must cover everything that runs outside leases.
 
 **Stale pod data.** Pod data has its own `observedAt` and turns stale after `staleAfter` like every other value. For a VM with a `node`:
-- While the pod data or the guest reading is stale, `system`, `ordinary` and `used` keep their last known values. Newly bound pods seen by the pod watch still raise `ordinary`; nothing lowers it. Shrinks are refused. Stale data therefore never lowers a floor.
+- While a reading is stale, everything computed from it keeps its last known value: `ordinary` without fresh pod data, `used` without a fresh guest reading, `system` without both. Newly bound pods seen by the pod watch still raise `ordinary`; pods that disappear do not lower it. Shrinks are refused. Stale data therefore never lowers a floor; only a lease that ends still frees its memory.
 - Until pod data has been observed once since the leader started, the VM is `Unknown`, with no new grants (not even with `delta == 0`) and no shrinks.
 - A granted lease is never revoked because pod data is missing.
 
