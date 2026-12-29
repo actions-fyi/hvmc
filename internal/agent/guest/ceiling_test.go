@@ -30,6 +30,12 @@ type nodeEnv struct {
 
 func newNodeEnv(t *testing.T, state string) *nodeEnv {
 	t.Helper()
+	return newNodeEnvPeers(t, state, func(net.Conn) error { return nil })
+}
+
+// newNodeEnvPeers is newNodeEnv with a check of who may use the socket.
+func newNodeEnvPeers(t *testing.T, state string, peers func(net.Conn) error) *nodeEnv {
+	t.Helper()
 	dir, err := os.MkdirTemp("", "hvmc") // t.TempDir can exceed the length of a socket path
 	if err != nil {
 		t.Fatal(err)
@@ -38,7 +44,7 @@ func newNodeEnv(t *testing.T, state string) *nodeEnv {
 	t.Setenv("RUNTIME_DIRECTORY", dir)
 	e := &env{t: t, clk: testClock{fake.NewManualClock(t0)}, src: &source{r: guest.Reading{Total: 4 * gib, Available: 3 * gib}}}
 	e.svc = guest.NewWithSource(e.src.read, agentv1.OperatingSystem_OPERATING_SYSTEM_LINUX)
-	guest.AllowPeersForTest(e.svc, func(net.Conn) error { return nil })
+	guest.AllowPeersForTest(e.svc, peers)
 	log := slog.New(slog.DiscardHandler)
 	e.ready = agent.NewReadiness(e.clk, log)
 	srv := grpc.NewServer()
@@ -148,13 +154,18 @@ func TestWaitCeilingFailsOpen(t *testing.T) {
 	e.tell(new(int64(0))) // the VM became fixed
 	e.said(ch, "has its full size")
 
-	e.tell(new(8 * gib))
-	guest.AllowPeersForTest(e.svc, guest.RootPeerForTest)
-	if os.Geteuid() != 0 {
-		e.said(e.wait(t.Context()), "does not answer")
-	}
 	e.socket = filepath.Join(t.TempDir(), "agent.sock")
 	e.said(e.wait(t.Context()), "not running")
+}
+
+// TestWaitCeilingRootOnly: the agent refuses any process that is not root's.
+func TestWaitCeilingRootOnly(t *testing.T) {
+	e := newNodeEnvPeers(t, t.TempDir(), guest.RootPeerForTest)
+	want := "no full size to restore"
+	if os.Geteuid() != 0 {
+		want = "does not answer"
+	}
+	e.said(e.wait(t.Context()), want)
 }
 
 // TestFullTotalIsStored: the agent knows the full size right after a boot, and
