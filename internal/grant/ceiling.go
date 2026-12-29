@@ -9,6 +9,7 @@ package grant
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -79,7 +80,6 @@ func orDefault(d, def time.Duration) time.Duration {
 
 // grow grows every VM that is due and waits for the calls to end.
 func (c *Ceilings) grow(ctx context.Context) {
-	due := c.Ledger.CeilingsDue()
 	// A VM is not due while a failed grow may still have been applied, so its
 	// delay is kept.
 	next := map[ledger.VMName]failure{}
@@ -88,15 +88,16 @@ func (c *Ceilings) grow(ctx context.Context) {
 			next[vm] = f
 		}
 	}
+	due := slices.DeleteFunc(c.Ledger.CeilingsDue(), func(vm ledger.VMName) bool {
+		_, delayed := next[vm]
+		return delayed
+	})
 	var (
-		mu sync.Mutex
+		mu sync.Mutex // guards next once the first grow runs
 		wg sync.WaitGroup
 	)
 	for _, vm := range due {
 		last := c.failed[vm]
-		if _, delayed := next[vm]; delayed {
-			continue
-		}
 		wg.Go(func() {
 			err := c.growVM(ctx, vm)
 			if err == nil || ctx.Err() != nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -125,4 +126,29 @@ func TestCeilings(t *testing.T) {
 			}
 		})
 	})
+}
+
+// refusingLedger has many VMs due and refuses every grow.
+type refusingLedger struct{ CeilingLedger }
+
+func (refusingLedger) CeilingsDue() []ledger.VMName {
+	var out []ledger.VMName
+	for i := range 100 {
+		out = append(out, ledger.VMName(strconv.Itoa(i)))
+	}
+	return out
+}
+
+func (refusingLedger) ReserveCeiling(ledger.VMName) (ledger.CeilingReservation, error) {
+	return ledger.CeilingReservation{}, ledger.ErrDoesNotFit
+}
+
+// TestCeilingsFailTogether: grows that fail while others are started are all
+// recorded; the race detector watches the shared map.
+func TestCeilingsFailTogether(t *testing.T) {
+	c := &Ceilings{Ledger: refusingLedger{}, Host: func() (agentclient.Host, error) { return nil, nil }, Log: logr.Discard()}
+	c.grow(t.Context())
+	if len(c.failed) != 100 {
+		t.Errorf("%d failures recorded, want 100", len(c.failed))
+	}
 }
