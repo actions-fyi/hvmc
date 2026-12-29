@@ -601,3 +601,34 @@ func TestPolicyReproposedAfterDrift(t *testing.T) {
 		t.Errorf("ProposePolicy called %d times for one drift, want 2", h.n)
 	}
 }
+
+// TestTrackerReportsOffset: the ledger learns offset(vm), which usableMax of a
+// resizable Linux node needs, together with the tracker.
+func TestTrackerReportsOffset(t *testing.T) {
+	e := newEnv(t)
+	vm := &e.hc.Spec.VMs[0]
+	cfg := ledger.DefaultConfig()
+	cfg.VMs = []ledger.VMConfig{{
+		Name: "vm-a", Node: "node-1", GuestOS: ledger.GuestLinux, Mode: ledger.ModeStatic, Base: vm.Base.Value(),
+		Policy: &ledger.Policy{Max: 16 * gib},
+	}}
+	e.led.Configure(cfg)
+	e.led.Observe(ledger.Observation{NodeCapacity: &ledger.NodeCapacity{VM: "vm-a", Bytes: 12*gib - 256*mib}})
+	tr := e.tracker()
+	usable := func() int64 {
+		for _, v := range e.led.Snapshot().VMs {
+			if v.Name == "vm-a" {
+				return v.UsableMax
+			}
+		}
+		return -1
+	}
+	tr.Poll(e.ctx)
+	if got := usable(); got != 0 {
+		t.Errorf("usableMax %d before the offset is known", got)
+	}
+	tr.Poll(e.ctx)
+	if got := usable(); got != 12*gib {
+		t.Errorf("usableMax %d, want 12Gi", got)
+	}
+}

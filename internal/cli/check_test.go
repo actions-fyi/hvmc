@@ -132,8 +132,7 @@ func addNode(hc *v1alpha1.HostConfig, c metav1.Condition) {
 }
 
 // TestCheckGoldenHandWritten covers what the dev fake agents cannot
-// produce: certificates (they serve without TLS) and a spec validation
-// rejects.
+// produce: certificates (they serve without TLS), and conditions of nodes.
 func TestCheckGoldenHandWritten(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -169,16 +168,11 @@ func TestCheckGoldenHandWritten(t *testing.T) {
 			// writes, but check must not report a freeze.
 			hc.Status.Conditions[0] = cond(v1alpha1.ConditionReady, metav1.ConditionFalse, "Example", "set by hand")
 		}, ExitFailure},
-		{"linux-node-not-fixed", func(hc *v1alpha1.HostConfig) {
-			// Validation rejects this; check still reports it (DESIGN §10).
-			base := resource.MustParse("3Gi")
-			hc.Spec.VMs = append(hc.Spec.VMs, v1alpha1.VMSpec{
-				Name: "linux-node-1", Node: "linux-node-1", GuestOS: v1alpha1.GuestOSLinux, Mode: v1alpha1.VMModeStatic, Base: base,
-			})
-			hc.Status.Agents = append(hc.Status.Agents, v1alpha1.AgentStatus{
-				Name: "linux-node-1", State: v1alpha1.AgentStateReady, Version: "v0.2.0", LastSeen: ago(3 * time.Second),
-				Conditions: []metav1.Condition{cond(v1alpha1.ConditionReady, metav1.ConditionTrue, "Serving", "")},
-			})
+		{"kubelet-capacity-stale", func(hc *v1alpha1.HostConfig) {
+			addNode(hc, cond(v1alpha1.ConditionKubeletCapacityStale, metav1.ConditionTrue, v1alpha1.ReasonKubeletCapacityStale,
+				"kubelet started with less memory and can use 8Gi of 16Gi; 8Gi are lost to pods until kubelet restarts at full size"))
+			vm := &hc.Spec.VMs[len(hc.Spec.VMs)-1]
+			vm.Mode, vm.Policy = v1alpha1.VMModeStatic, &v1alpha1.VMPolicy{Min: resource.MustParse("6Gi"), Max: resource.MustParse("16Gi")}
 		}, ExitOK},
 		{"pod-data-stale", func(hc *v1alpha1.HostConfig) {
 			addNode(hc, cond(v1alpha1.ConditionPodDataFresh, metav1.ConditionFalse, v1alpha1.ReasonPodDataStale, ""))

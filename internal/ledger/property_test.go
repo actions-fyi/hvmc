@@ -21,11 +21,13 @@ type world struct {
 	dynMax    map[VMName]int64
 	unmanaged map[VMName]int64
 	pods      map[VMName][]PodUsage
+	// capacity is what linux-node-2 reports; 0 means not observed.
+	capacity  int64
 	hostTotal int64
 	hostFree  int64
 }
 
-var managedVMs = []VMName{"vm-a", "vm-b", "linux-node-1", "vm-dm"}
+var managedVMs = []VMName{"vm-a", "vm-b", "linux-node-1", "vm-dm", "linux-node-2"}
 
 func drawWorld(t *rapid.T) *world {
 	cfg := testConfig()
@@ -35,6 +37,10 @@ func drawWorld(t *rapid.T) *world {
 	cfg.VMs[1].Node = "windows-node-1"
 	cfg.VMs[1].OrdinaryMin = rapid.Int64Range(0, 2).Draw(t, "vmBOrdinaryMinGi") * Gi
 	cfg.VMs[1].Policy.Max = rapid.Int64Range(8, 40).Draw(t, "vmBMaxGi") * Gi
+	cfg.VMs = append(cfg.VMs, VMConfig{
+		Name: "linux-node-2", Node: "linux-node-2", GuestOS: GuestLinux, Mode: ModeStatic, Base: 3 * Gi,
+		Policy: &Policy{Min: 4 * Gi, Max: rapid.Int64Range(8, 40).Draw(t, "node2MaxGi") * Gi},
+	})
 	w := &world{
 		cfg: cfg, assigned: map[VMName]int64{}, used: map[VMName]int64{},
 		dynMax: map[VMName]int64{}, unmanaged: map[VMName]int64{}, pods: map[VMName][]PodUsage{}, hostTotal: 128 * Gi,
@@ -46,6 +52,7 @@ func drawWorld(t *rapid.T) *world {
 			w.pods[vm.Name] = drawOrdinaryPods(t)
 		}
 	}
+	w.capacity = rapid.SampledFrom([]int64{0, 1, 1}).Draw(t, "node2Known") * rapid.Int64Range(4*Ki, 40*Ki).Draw(t, "node2CapacityMi") * Mi
 	w.dynMax["vm-dm"] = w.assigned["vm-dm"] + rapid.Int64Range(0, 8*Ki).Draw(t, "dmHeadMi")*Mi
 	w.unmanaged["other-1"] = rapid.Int64Range(0, 8*Ki).Draw(t, "other1Mi") * Mi
 
@@ -81,6 +88,10 @@ func (w *world) observations(at time.Time) []Observation {
 		if vm.Node != "" {
 			out = append(out, Observation{Pods: &PodObservation{VM: vm.Name, Pods: w.pods[vm.Name], ObservedAt: at}})
 		}
+	}
+	out = append(out, Observation{Offset: &Offset{VM: "linux-node-2"}})
+	if w.capacity > 0 {
+		out = append(out, Observation{NodeCapacity: &NodeCapacity{VM: "linux-node-2", Bytes: w.capacity}})
 	}
 	for name, a := range w.unmanaged {
 		o.VMs = append(o.VMs, VMObservation{Name: name, Assigned: a, ObservedAt: at})
@@ -171,7 +182,8 @@ func (m *machine) setCandidates(t *rapid.T) {
 // decided for hvmc): a waiting request that could use the pool (a static or
 // dynamic candidate) blocks pool draws and every request sharing a candidate
 // with it; a waiting request with only fixed candidates blocks placements on
-// those VMs. locksBefore builds it from the Pending requests ahead of index i.
+// those VMs. A resizable Linux node counts as fixed for a request kubelet
+// cannot use the memory of. locksBefore builds it from the Pending requests ahead of index i.
 type queueLocks struct {
 	pool  bool
 	cands map[VMName]RequestID
@@ -179,18 +191,28 @@ type queueLocks struct {
 }
 
 func locksBefore(s Snapshot, i int) queueLocks {
-	resizable := map[VMName]bool{}
+	views := map[VMName]VMView{}
 	for _, v := range s.VMs {
-		resizable[v.Name] = v.Managed && v.Mode != ModeFixed
+		views[v.Name] = v
 	}
+	var ahead int64
 	lk := queueLocks{cands: map[VMName]RequestID{}, vms: map[VMName]RequestID{}}
 	for _, lv := range s.Leases[:i] {
 		cands := lv.Request.candidates()
+		ahead += lv.Request.Bytes
 		if lv.Phase != PhasePending || lv.Grantable || len(cands) == 0 {
 			continue
 		}
+		// Which VM the requests ahead are assumed on is not modelled: a node
+		// they may have filled up to usableMax is left out.
+		grows := func(bytes int64) bool {
+			return slices.ContainsFunc(cands, func(vm VMName) bool { return canGrow(views[vm], bytes) })
+		}
 		into := lk.vms
-		if slices.ContainsFunc(cands, func(vm VMName) bool { return resizable[vm] }) {
+		if grows(lv.Request.Bytes) != grows(ahead) {
+			continue
+		}
+		if grows(ahead) {
 			lk.pool, into = true, lk.cands
 		}
 		for _, vm := range cands {
@@ -198,6 +220,22 @@ func locksBefore(s Snapshot, i int) queueLocks {
 		}
 	}
 	return lk
+}
+
+// canGrow reports whether v could grow for a request of bytes, given pool.
+func canGrow(v VMView, bytes int64) bool {
+	if !v.Managed || v.Mode == ModeFixed {
+		return false
+	}
+	need := v.Floor + bytes
+	switch v.KubeletCapacity {
+	case "":
+		return true
+	case KubeletCapacityUnknown:
+		return need > v.PolicyMax // waits as ExceedsPolicyMax, like on other VMs
+	default:
+		return need <= v.UsableMax || need > v.PolicyMax
+	}
 }
 
 // violation explains why granting lv with fit f would overtake a waiting
@@ -254,6 +292,23 @@ func (m *machine) reserve(t *rapid.T) {
 	}
 	m.phases[id] = PhaseReserved
 	m.res[id] = res
+	m.checkUsableMax(t, res)
+}
+
+// checkUsableMax: no grant takes a floor above usableMax, and an unknown
+// usableMax allows no grow.
+func (m *machine) checkUsableMax(t *rapid.T, res Reservation) {
+	for _, v := range m.l.Snapshot().VMs {
+		if v.Name != res.VM || v.KubeletCapacity == "" {
+			continue
+		}
+		if v.KubeletCapacity == KubeletCapacityUnknown && res.Delta > 0 {
+			t.Fatalf("%s grows %s by %d with unknown capacity", res.ID, res.VM, res.Delta)
+		}
+		if v.KubeletCapacity != KubeletCapacityUnknown && v.Floor > v.UsableMax {
+			t.Fatalf("%s: floor %d above usableMax %d", res.ID, v.Floor, v.UsableMax)
+		}
+	}
 }
 
 // fitOn returns Evaluate's fit of id on vm, evaluated the way the filter sees
@@ -415,13 +470,13 @@ func (m *machine) observe(_ *rapid.T) {
 }
 
 func (m *machine) agent(t *rapid.T) {
-	a := rapid.SampledFrom([]AgentName{DefaultHostAgent, "vm-a", "vm-b", "linux-node-1", "vm-dm"}).Draw(t, "agent")
+	a := rapid.SampledFrom([]AgentName{DefaultHostAgent, "vm-a", "vm-b", "linux-node-1", "vm-dm", "linux-node-2"}).Draw(t, "agent")
 	s := rapid.SampledFrom([]AgentState{AgentReady, AgentReady, AgentDegraded, AgentUnreachable}).Draw(t, "state")
 	m.l.SetAgentState(a, s)
 }
 
 func (m *machine) reserveShrink(t *rapid.T) {
-	vm := rapid.SampledFrom([]VMName{"vm-a", "vm-b"}).Draw(t, "vm")
+	vm := rapid.SampledFrom([]VMName{"vm-a", "vm-b", "linux-node-2"}).Draw(t, "vm")
 	if _, busy := m.shrink[vm]; busy {
 		return
 	}
@@ -458,8 +513,9 @@ func (m *machine) commitShrink(t *rapid.T) {
 	vm := rapid.SampledFrom(vms).Draw(t, "vm")
 	res := m.shrink[vm]
 	out := ResizeOutcome{AssignedBefore: res.From, AssignedAfter: res.Target, StartupAfter: res.Target, ObservedAt: m.clk.Now()}
-	if !rapid.Bool().Draw(t, "applied") {
-		out.AssignedAfter, out.StartupAfter = res.From, res.From // refused shrink
+	if !rapid.Bool().Draw(t, "applied") { // refused or partial shrink
+		kept := rapid.Int64Range(0, res.From-res.Target).Draw(t, "kept")
+		out.AssignedAfter, out.StartupAfter = res.Target+kept, res.Target+kept
 	}
 	if err := m.l.CommitShrink(res, out); err != nil {
 		t.Fatalf("CommitShrink: %v", err)
@@ -490,6 +546,7 @@ func (m *machine) dispatch(t *rapid.T) {
 	}
 	m.phases[ids[0]] = PhaseReserved
 	m.res[ids[0]] = res
+	m.checkUsableMax(t, res)
 }
 
 func (m *machine) check(t *rapid.T) {
@@ -583,7 +640,7 @@ func checkShrinksAboveFloor(t *rapid.T, s Snapshot) {
 // TestPropertyLedger runs random operation sequences and checks after every
 // step: pool never negative, Σ committed ≤ capacity − reserve, legal
 // transitions only, FIFO within a class, the head never overtaken, shrinks
-// never below floor, Dispatchable never returns a pod or non-fitting request,
+// never below floor, no grant above usableMax, Dispatchable never returns a pod or non-fitting request,
 // and Rollback restoring the pre-Reserve state.
 func TestPropertyLedger(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {

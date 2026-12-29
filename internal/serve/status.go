@@ -248,6 +248,7 @@ func vmStatus(v ledger.VMView, prev []metav1.Condition, gen int64) v1alpha1.VMSt
 		out.Used, out.Available = bytes(v.Used), bytes(v.Available)
 	}
 	podDataStatus(&out, v, gen)
+	kubeletCapacityStatus(&out, v, gen)
 	if v.GuestOS == ledger.GuestWindows && v.UsedKnown && v.CommitLimit > 0 {
 		if v.CommitLimit > v.GuestTotal {
 			setCondition(&out.Conditions, v1alpha1.ConditionPageFileEnabled, true, v1alpha1.ReasonPageFileEnabled,
@@ -279,6 +280,21 @@ func podDataStatus(out *v1alpha1.VMStatus, v ledger.VMView, gen int64) {
 	default:
 		setCondition(&out.Conditions, v1alpha1.ConditionPodDataFresh, false, v1alpha1.ReasonPodDataMissing,
 			"no pod data since the coordinator leader started; its log has the cause", gen)
+	}
+}
+
+// kubeletCapacityStatus sets KubeletCapacityStale, which only a static Linux VM
+// with a node has, once the node's capacity and the VM's offset are known.
+func kubeletCapacityStatus(out *v1alpha1.VMStatus, v ledger.VMView, gen int64) {
+	switch v.KubeletCapacity {
+	case ledger.KubeletCapacityStale:
+		setCondition(&out.Conditions, v1alpha1.ConditionKubeletCapacityStale, true, v1alpha1.ReasonKubeletCapacityStale,
+			fmt.Sprintf("kubelet started with less memory and can use %s of %s; %s are lost to pods until kubelet restarts at full size",
+				bytes(v.UsableMax), bytes(v.PolicyMax), bytes(v.PolicyMax-v.UsableMax)), gen)
+	case ledger.KubeletCapacityCurrent:
+		setCondition(&out.Conditions, v1alpha1.ConditionKubeletCapacityStale, false, v1alpha1.ReasonKubeletCapacityCurrent, "", gen)
+	default:
+		meta.RemoveStatusCondition(&out.Conditions, v1alpha1.ConditionKubeletCapacityStale)
 	}
 }
 

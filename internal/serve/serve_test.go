@@ -334,6 +334,30 @@ func TestPodDataStatus(t *testing.T) {
 	}
 }
 
+// TestKubeletCapacityStatus: only a VM kubelet limits has the condition, once
+// its capacity is known; the message says what is lost.
+func TestKubeletCapacityStatus(t *testing.T) {
+	for _, tc := range []struct {
+		state ledger.KubeletCapacityState
+		want  string
+	}{
+		{"", "-"},
+		{ledger.KubeletCapacityUnknown, "-"},
+		{ledger.KubeletCapacityCurrent, "False/KubeletCapacityCurrent "},
+		{ledger.KubeletCapacityStale, "True/KubeletCapacityStale kubelet started with less memory and can use 12Gi of 16Gi; 4Gi are lost to pods until kubelet restarts at full size"},
+	} {
+		prev := []metav1.Condition{{Type: v1alpha1.ConditionKubeletCapacityStale, Status: metav1.ConditionUnknown, Reason: "Old"}}
+		st := vmStatus(ledger.VMView{Name: "vm", Managed: true, KubeletCapacity: tc.state, UsableMax: 12 << 30, PolicyMax: 16 << 30}, prev, 1)
+		got := "-"
+		if c := meta.FindStatusCondition(st.Conditions, v1alpha1.ConditionKubeletCapacityStale); c != nil {
+			got = fmt.Sprintf("%s/%s %s", c.Status, c.Reason, c.Message)
+		}
+		if got != tc.want {
+			t.Errorf("state %q: %s, want %s", tc.state, got, tc.want)
+		}
+	}
+}
+
 // TestDevApplyUnchanged: re-applying an unchanged scenario keeps the policy
 // the coordinator proposed; a changed one replaces the simulation's state.
 func TestDevApplyUnchanged(t *testing.T) {

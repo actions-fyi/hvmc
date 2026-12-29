@@ -359,7 +359,7 @@ func (l *leader) podData(ctx context.Context, log logr.Logger, p *prepared) erro
 	if err != nil {
 		return err
 	}
-	collector = podstats.NewCollector(podstats.Options{Pods: watch, Usage: kubelet, Sink: c.sink, Log: log.WithName("podstats")})
+	collector = podstats.NewCollector(podstats.Options{Pods: watch, Usage: kubelet, Nodes: podstats.Nodes{Client: k}, Sink: c.sink, Log: log.WithName("podstats")})
 	p.podData, p.podWatch = collector, watch
 	return nil
 }

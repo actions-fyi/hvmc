@@ -6,6 +6,7 @@ package podstats
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -48,6 +49,11 @@ type UsageReader interface {
 	WorkingSets(ctx context.Context, node string) (WorkingSets, error)
 }
 
+// CapacityReader reads the memory capacity a node reports in its status.
+type CapacityReader interface {
+	MemoryCapacity(ctx context.Context, node string) (int64, error)
+}
+
 // WorkingSets are bytes by pod UID, as the kubelet reports it: a static pod
 // has the UID of its manifest, not of its mirror pod.
 type WorkingSets map[types.UID]int64
@@ -57,10 +63,11 @@ type Sink interface {
 	Observe(o ledger.Observation)
 }
 
-// Options configure a Collector. Pods, Usage and Sink are required.
+// Options configure a Collector. Interval, Timeout and Now are optional.
 type Options struct {
 	Pods  PodLister
 	Usage UsageReader
+	Nodes CapacityReader
 	Sink  Sink
 	Log   logr.Logger
 	// Interval and Timeout default to DefaultInterval and DefaultTimeout.
@@ -226,8 +233,23 @@ func (c *Collector) each(ctx context.Context, want func(*nodeState) bool, f func
 	wg.Wait()
 }
 
-// read reads the node's working sets and sends its pods.
+// read reads the node's capacity and pods; one failing does not keep the
+// other from the ledger.
 func (c *Collector) read(ctx context.Context, vm ledger.VMName, s *nodeState) error {
+	return errors.Join(c.readCapacity(ctx, vm, s), c.readPods(ctx, vm, s))
+}
+
+func (c *Collector) readCapacity(ctx context.Context, vm ledger.VMName, s *nodeState) error {
+	n, err := c.o.Nodes.MemoryCapacity(ctx, s.node)
+	if err != nil {
+		return fmt.Errorf("node capacity: %w", err)
+	}
+	c.o.Sink.Observe(ledger.Observation{NodeCapacity: &ledger.NodeCapacity{VM: vm, Bytes: n}})
+	return nil
+}
+
+// readPods reads the node's working sets and sends its pods.
+func (c *Collector) readPods(ctx context.Context, vm ledger.VMName, s *nodeState) error {
 	usage, err := c.o.Usage.WorkingSets(ctx, s.node)
 	if err != nil {
 		return fmt.Errorf("kubelet: %w", err)

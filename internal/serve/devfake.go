@@ -189,6 +189,9 @@ func (p *devPods) observe() {
 	for i := range p.hc.Spec.VMs {
 		if vm := &p.hc.Spec.VMs[i]; vm.Node != "" {
 			p.sink.Observe(ScenarioPods(sc, ledger.VMName(vm.Name), time.Now()))
+			if vm.Policy != nil {
+				p.sink.Observe(ScenarioCapacity(sc, ledger.VMName(vm.Name), vm.Policy.Max.Value()))
+			}
 		}
 	}
 }
@@ -216,6 +219,22 @@ func ScenarioPods(sc *fake.Scenario, vm ledger.VMName, at time.Time) ledger.Obse
 		}
 	}
 	return ledger.Observation{Pods: o}
+}
+
+// ScenarioCapacity is the observation of the capacity of vm's node: the
+// scenario's nodeCapacity, or that of a kubelet that started at policyMax.
+func ScenarioCapacity(sc *fake.Scenario, vm ledger.VMName, policyMax int64) ledger.Observation {
+	c := &ledger.NodeCapacity{VM: vm, Bytes: policyMax}
+	for _, g := range sc.Guests {
+		if g.VM != string(vm) {
+			continue
+		}
+		c.Bytes = policyMax - int64(g.Offset)
+		if g.NodeCapacity > 0 {
+			c.Bytes = int64(g.NodeCapacity)
+		}
+	}
+	return ledger.Observation{NodeCapacity: c}
 }
 
 func (d *devAgents) stop() {

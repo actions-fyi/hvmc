@@ -27,7 +27,7 @@ const (
 	// VMModeFixed is static memory set at boot and never changed by hvmc.
 	// Required for Linux guests.
 	VMModeFixed VMMode = "fixed"
-	// VMModeStatic is static memory resized at runtime (Windows guests only).
+	// VMModeStatic is static memory resized at runtime.
 	VMModeStatic VMMode = "static"
 	// VMModeDynamic is Hyper-V Dynamic Memory (Windows guests only).
 	VMModeDynamic VMMode = "dynamic"
@@ -95,6 +95,18 @@ const (
 	// while the pods on the node are not known, or not up to date (DESIGN
 	// §3.1, §4.8).
 	ConditionPodDataFresh = "PodDataFresh"
+	// ConditionKubeletCapacityStale is set on the entry of a static Linux VM
+	// with a node: True while kubelet can use less than policy.max because it
+	// started when the VM was smaller (DESIGN §3.1).
+	ConditionKubeletCapacityStale = "KubeletCapacityStale"
+)
+
+// Reasons of the KubeletCapacityStale condition.
+const (
+	// ReasonKubeletCapacityStale: kubelet has to restart at full size.
+	ReasonKubeletCapacityStale = "KubeletCapacityStale"
+	// ReasonKubeletCapacityCurrent: kubelet can use up to policy.max.
+	ReasonKubeletCapacityCurrent = "KubeletCapacityCurrent"
 )
 
 // Reasons of the PageFileEnabled condition.
@@ -255,9 +267,10 @@ type GuestAgentSpec struct {
 // VMSpec declares one managed VM. Its memory sizes are written as strings,
 // e.g. "4Gi".
 //
-// +kubebuilder:validation:XValidation:rule="self.guestOS != 'linux' || self.mode == 'fixed'",message="guestOS linux requires mode fixed"
+// +kubebuilder:validation:XValidation:rule="self.guestOS != 'linux' || self.mode in ['fixed', 'static']",message="guestOS linux requires mode fixed or static"
+// +kubebuilder:validation:XValidation:rule="self.guestOS != 'linux' || self.mode != 'static' || has(self.policy)",message="guestOS linux with mode static requires policy"
 // +kubebuilder:validation:XValidation:rule="!has(self.policy) || self.mode in ['static', 'dynamic']",message="policy is only allowed for mode static or dynamic"
-// +kubebuilder:validation:XValidation:rule="!has(self.probe) || !self.probe || (self.guestOS == 'windows' && self.mode == 'static' && !has(self.node))",message="probe requires guestOS windows, mode static and no node"
+// +kubebuilder:validation:XValidation:rule="!has(self.probe) || !self.probe || (self.mode == 'static' && !has(self.node))",message="probe requires mode static and no node"
 // +kubebuilder:validation:XValidation:rule="!has(self.ordinaryMin) || has(self.node)",message="ordinaryMin requires node"
 type VMSpec struct {
 	// name is the Hyper-V VM name; it also names the VM's guest agent, its
@@ -282,7 +295,8 @@ type VMSpec struct {
 	// +required
 	GuestOS GuestOS `json:"guestOS"`
 
-	// mode is how hvmc may change the VM's memory. Linux guests must be fixed.
+	// mode is how hvmc may change the VM's memory. Linux guests
+	// are fixed, or static with a policy.
 	// +required
 	Mode VMMode `json:"mode"`
 
@@ -317,7 +331,8 @@ type VMSpec struct {
 	OrdinaryMin *resource.Quantity `json:"ordinaryMin,omitempty"`
 
 	// policy enables the reconciler for a static or dynamic VM. Without it
-	// the VM is admission-only.
+	// the VM is admission-only. On a static Linux VM with a node, policy.max is
+	// the size the VM should have when kubelet starts (DESIGN §3.1).
 	// +optional
 	Policy *VMPolicy `json:"policy,omitempty"`
 
@@ -492,7 +507,7 @@ type VMStatus struct {
 	// +optional
 	State VMState `json:"state,omitempty"`
 	// conditions of the VM: PageFileEnabled (Windows VMs), PodDataFresh (VMs
-	// with a node).
+	// with a node), KubeletCapacityStale (static Linux VMs with a node).
 	// +optional
 	// +listType=map
 	// +listMapKey=type

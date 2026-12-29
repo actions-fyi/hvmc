@@ -109,8 +109,11 @@ func TestHelp(t *testing.T) {
 
 func TestPlanGolden(t *testing.T) {
 	dir := filepath.Join("testdata", "plan")
-	hc := filepath.Join(dir, "hostconfig.yaml")
-	for _, scenario := range []string{"idle", "pool-blocked", "frozen", "pods"} {
+	for scenario, hostConfig := range map[string]string{
+		"idle": "hostconfig", "pool-blocked": "hostconfig", "frozen": "hostconfig", "pods": "hostconfig",
+		"resizable-nodes": "resizable-nodes-hostconfig",
+	} {
+		hc := filepath.Join(dir, hostConfig+".yaml")
 		for _, output := range []string{"text", "json"} {
 			ext := map[string]string{"text": ".txt", "json": ".json"}[output]
 			t.Run(scenario+"/"+output, func(t *testing.T) {
@@ -180,7 +183,7 @@ func TestPlanErrors(t *testing.T) {
 		wantErr  string
 	}{
 		{name: "missing HostConfig", hc: "testdata/plan/missing.yaml", wantErr: notExist},
-		{name: "invalid HostConfig", hc: writeFile(t, "bad.yaml", "spec:\n  vms:\n    - {name: vm-a, guestOS: linux, mode: static, base: 1Gi}\n"), wantErr: "linux guests must use mode fixed"},
+		{name: "invalid HostConfig", hc: writeFile(t, "bad.yaml", "spec:\n  vms:\n    - {name: vm-a, guestOS: linux, mode: static, base: 1Gi}\n"), wantErr: "static linux guests need a policy"},
 		{name: "no capacity without scenario", hc: hc, wantErr: "spec.capacity is 0"},
 		{name: "missing scenario", hc: hc, scenario: "testdata/plan/missing.yaml", wantErr: notExist},
 		{name: "unknown scenario field", hc: hc, scenario: writeFile(t, "s1.yaml", "host: {name: h, total: 8Gi}\nrequest: []\n"), wantErr: "unknown field"},

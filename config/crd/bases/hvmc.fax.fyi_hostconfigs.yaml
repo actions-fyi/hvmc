@@ -244,8 +244,9 @@ spec:
                       - message: must not be negative
                         rule: '!quantity(self).isLessThan(quantity(''0''))'
                     mode:
-                      description: mode is how hvmc may change the VM's memory. Linux
-                        guests must be fixed.
+                      description: |-
+                        mode is how hvmc may change the VM's memory. Linux guests
+                        are fixed, or static with a policy.
                       enum:
                       - fixed
                       - static
@@ -283,7 +284,8 @@ spec:
                     policy:
                       description: |-
                         policy enables the reconciler for a static or dynamic VM. Without it
-                        the VM is admission-only.
+                        the VM is admission-only. On a static Linux VM with a node, policy.max is
+                        the size the VM should have when kubelet starts (DESIGN §3.1).
                       properties:
                         cooldown:
                           default: 60s
@@ -353,13 +355,15 @@ spec:
                   - name
                   type: object
                   x-kubernetes-validations:
-                  - message: guestOS linux requires mode fixed
-                    rule: self.guestOS != 'linux' || self.mode == 'fixed'
+                  - message: guestOS linux requires mode fixed or static
+                    rule: self.guestOS != 'linux' || self.mode in ['fixed', 'static']
+                  - message: guestOS linux with mode static requires policy
+                    rule: self.guestOS != 'linux' || self.mode != 'static' || has(self.policy)
                   - message: policy is only allowed for mode static or dynamic
                     rule: '!has(self.policy) || self.mode in [''static'', ''dynamic'']'
-                  - message: probe requires guestOS windows, mode static and no node
-                    rule: '!has(self.probe) || !self.probe || (self.guestOS == ''windows''
-                      && self.mode == ''static'' && !has(self.node))'
+                  - message: probe requires mode static and no node
+                    rule: '!has(self.probe) || !self.probe || (self.mode == ''static''
+                      && !has(self.node))'
                   - message: ordinaryMin requires node
                     rule: '!has(self.ordinaryMin) || has(self.node)'
                 maxItems: 256
@@ -587,7 +591,7 @@ spec:
                     conditions:
                       description: |-
                         conditions of the VM: PageFileEnabled (Windows VMs), PodDataFresh (VMs
-                        with a node).
+                        with a node), KubeletCapacityStale (static Linux VMs with a node).
                       items:
                         description: Condition contains details for one aspect of
                           the current state of this API Resource.

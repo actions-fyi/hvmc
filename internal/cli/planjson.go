@@ -57,8 +57,11 @@ type vmJSON struct {
 	LeasedBytes    int64 `json:"leasedBytes"`
 	EffBaseBytes   int64 `json:"effBaseBytes"`
 	// SystemBytes and OrdinaryBytes are absent for VMs without a node.
-	SystemBytes    *int64 `json:"systemBytes,omitempty"`
-	OrdinaryBytes  *int64 `json:"ordinaryBytes,omitempty"`
+	SystemBytes   *int64 `json:"systemBytes,omitempty"`
+	OrdinaryBytes *int64 `json:"ordinaryBytes,omitempty"`
+	// UsableMaxBytes is what kubelet can use at most; only for static Linux
+	// VMs with a node, once it is known.
+	UsableMaxBytes *int64 `json:"usableMaxBytes,omitempty"`
 	FloorBytes     int64  `json:"floorBytes"`
 	HeadroomBytes  int64  `json:"headroomBytes"`
 	CommittedBytes int64  `json:"committedBytes"`
@@ -148,6 +151,9 @@ func toVMJSON(v ledger.VMView) vmJSON {
 	if v.PodData != "" {
 		system, ordinary := v.System, v.Ordinary
 		out.SystemBytes, out.OrdinaryBytes = &system, &ordinary
+	}
+	if v.UsableMax > 0 {
+		out.UsableMaxBytes = new(v.UsableMax)
 	}
 	if d := v.Dynamic; d != nil {
 		out.DynamicMemory = &dynamicMemoryJSON{

@@ -128,6 +128,7 @@ guests:
 		{"policy duplicate", "host: {name: h, total: 8Gi}\npolicy: {vms: [{name: v, fixed: true}, {name: v, fixed: true}]}", "duplicate name"},
 		{"policy name with control character", "host: {name: h, total: 8Gi}\npolicy: {vms: [{name: \"v\\tw\", fixed: true}]}", "control characters"},
 		{"pending policy invalid", "host: {name: h, total: 8Gi}\npendingPolicy: {vms: [{name: v, min: 0, max: 2Gi}]}", "pendingPolicy: invalid policy"},
+		{"negative node capacity", "host: {name: h, total: 8Gi}\nguests: [{name: g, nodeCapacity: -1}]", "must not be negative"},
 		{"guest of missing VM", "host: {name: h, total: 8Gi}\nguests: [{name: g, vm: nope}]", "does not exist"},
 		{"guest named like host", "host: {name: h, total: 8Gi}\nguests: [{name: h}]", "duplicate agent"},
 		{"guest os", "host: {name: h, total: 8Gi}\nguests: [{name: g, os: plan9}]", "os must be"},
