@@ -20,7 +20,7 @@ func TestGetMemory(t *testing.T) {
 	e.must(err)
 	total := 8*gib - 200*mib
 	want := &agentv1.GetMemoryResponse{
-		Memory: &agentv1.GuestMemory{TotalBytes: total, AvailableBytes: total - 2*gib, ObservedAt: timestamp(t0)},
+		Memory: &agentv1.GuestMemory{TotalBytes: total, AvailableBytes: total - 2*gib, ObservedAt: timestamp(t0), BootId: "boot-1"},
 		Agent:  &agentv1.AgentInfo{Version: fake.DefaultAgentVersion, Role: agentv1.AgentRole_AGENT_ROLE_GUEST, OperatingSystem: agentv1.OperatingSystem_OPERATING_SYSTEM_LINUX},
 	}
 	if diff := cmp.Diff(want, linux, protocmp.Transform()); diff != "" {

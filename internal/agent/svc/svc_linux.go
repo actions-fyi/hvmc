@@ -42,6 +42,7 @@ type systemd interface {
 	GetUnitTypePropertiesContext(ctx context.Context, unit, unitType string) (map[string]any, error)
 	StartUnitContext(ctx context.Context, name, mode string, ch chan<- string) (int, error)
 	StopUnitContext(ctx context.Context, name, mode string, ch chan<- string) (int, error)
+	ReloadContext(ctx context.Context) error
 	ResetFailedUnitContext(ctx context.Context, name string) error
 	Close()
 }
@@ -53,6 +54,8 @@ type linuxPlatform struct {
 	dial func(ctx context.Context) (systemd, error)
 	ufw  ufw
 	euid func() int
+	// units is systemUnits.
+	units string
 }
 
 // caseInsensitivePaths is false: Linux paths are case-sensitive.
@@ -66,7 +69,7 @@ func NewPlatform(clk agent.Clock) (Platform, error) {
 			return dbus.NewSystemConnectionContext(ctx)
 		},
 		ufw:  ufw{path: ufwPath, run: runUFW},
-		euid: os.Geteuid,
+		euid: os.Geteuid, units: systemUnits,
 	}, nil
 }
 
@@ -80,6 +83,7 @@ func (p *linuxPlatform) Describe() Labels {
 	return Labels{
 		Firewall:            "in ufw (only while ufw is active)",
 		RemoveFirewallRules: "Removed the ufw rules (comment " + ufwComment + ")",
+		ReleaseKubelet:      "Removed the drop-in of --kubelet-unit",
 		Logs:                "journalctl -u " + ServiceName,
 	}
 }

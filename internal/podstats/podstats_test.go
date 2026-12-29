@@ -88,13 +88,13 @@ type cluster struct {
 	caps     map[ledger.VMName]int64
 }
 
-func (c *cluster) MemoryCapacity(_ context.Context, node string) (int64, error) {
+func (c *cluster) MemoryCapacity(_ context.Context, node string) (int64, time.Time, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if n, ok := c.capacity[node]; ok {
-		return n, nil
+		return n, time.Time{}, nil
 	}
-	return 0, errors.New("not found")
+	return 0, time.Time{}, errors.New("not found")
 }
 
 func (c *cluster) OnNode(_ context.Context, node string) ([]corev1.Pod, error) {

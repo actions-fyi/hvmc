@@ -321,9 +321,20 @@ func checkVMs(r *checkReport, hc *v1alpha1.HostConfig) []checkVM {
 			v.PodData = podDataOf(status[vm.Name].Conditions)
 			v.Level = worst(v.Level, podDataLevel(r, subject, vm.Node, v.PodData))
 		}
+		v.Level = worst(v.Level, dynamicMemoryLevel(r, subject, status[vm.Name].Conditions))
 		out = append(out, v)
 	}
 	return out
+}
+
+// dynamicMemoryLevel reports a fixed or static VM whose size Hyper-V changes on
+// its own.
+func dynamicMemoryLevel(r *checkReport, subject string, conds []metav1.Condition) level {
+	c := meta.FindStatusCondition(conds, v1alpha1.ConditionDynamicMemoryEnabled)
+	if c == nil || c.Status != metav1.ConditionTrue {
+		return levelOK
+	}
+	return r.add(levelWarning, subject, "%s (DESIGN §4.2)", c.Message)
 }
 
 // kubeletCapacityLevel reports a node whose kubelet started with less memory

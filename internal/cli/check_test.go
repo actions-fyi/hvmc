@@ -174,6 +174,10 @@ func TestCheckGoldenHandWritten(t *testing.T) {
 			vm := &hc.Spec.VMs[len(hc.Spec.VMs)-1]
 			vm.Mode, vm.Policy = v1alpha1.VMModeStatic, &v1alpha1.VMPolicy{Min: resource.MustParse("6Gi"), Max: resource.MustParse("16Gi")}
 		}, ExitOK},
+		{"dynamic-memory-on", func(hc *v1alpha1.HostConfig) {
+			addNode(hc, cond(v1alpha1.ConditionDynamicMemoryEnabled, metav1.ConditionTrue, v1alpha1.ReasonDynamicMemoryEnabled,
+				"Hyper-V Dynamic Memory is on, but mode fixed needs static memory; turn it off while the VM is off"))
+		}, ExitOK},
 		{"pod-data-stale", func(hc *v1alpha1.HostConfig) {
 			addNode(hc, cond(v1alpha1.ConditionPodDataFresh, metav1.ConditionFalse, v1alpha1.ReasonPodDataStale, ""))
 		}, ExitOK},

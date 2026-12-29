@@ -15,6 +15,7 @@ import (
 // guest data going stale or fresh never moves a floor: every change of the
 // invariants below is caused by a ledger operation, never by new data.
 type world struct {
+	starting  bool // kubelet on linux-node-2 waits for the full size
 	cfg       Config
 	assigned  map[VMName]int64
 	used      map[VMName]int64
@@ -84,7 +85,9 @@ func (w *world) observations(at time.Time) []Observation {
 		}
 		o.VMs = append(o.VMs, vo)
 		a := w.assigned[vm.Name]
-		out = append(out, Observation{Guest: &GuestObservation{VM: vm.Name, Total: a, Available: a - w.used[vm.Name], ObservedAt: at}})
+		out = append(out, Observation{Guest: &GuestObservation{
+			VM: vm.Name, Total: a, Available: a - w.used[vm.Name], ObservedAt: at, KubeletStarting: w.starting && vm.Name == "linux-node-2",
+		}})
 		if vm.Node != "" {
 			out = append(out, Observation{Pods: &PodObservation{VM: vm.Name, Pods: w.pods[vm.Name], ObservedAt: at}})
 		}
@@ -131,13 +134,14 @@ func drawRequest(t *rapid.T, id RequestID) Request {
 
 // machine is the rapid state machine over the ledger.
 type machine struct {
-	w      *world
-	clk    *FakeClock
-	l      *Ledger
-	phases map[RequestID]Phase
-	res    map[RequestID]Reservation
-	shrink map[VMName]ShrinkReservation
-	ids    []RequestID
+	w       *world
+	clk     *FakeClock
+	l       *Ledger
+	phases  map[RequestID]Phase
+	res     map[RequestID]Reservation
+	shrink  map[VMName]ShrinkReservation
+	ceiling *CeilingReservation
+	ids     []RequestID
 }
 
 func (m *machine) pick(t *rapid.T, phases ...Phase) (RequestID, bool) {
@@ -525,6 +529,44 @@ func (m *machine) commitShrink(t *rapid.T) {
 	delete(m.shrink, vm)
 }
 
+func (m *machine) kubeletStart(t *rapid.T) {
+	m.w.starting = rapid.Bool().Draw(t, "starting")
+	m.observe(t)
+}
+
+// reserveCeiling: the ceiling takes exactly what the VM lacks, never more than
+// the pool has, and never while kubelet is not starting.
+func (m *machine) reserveCeiling(t *rapid.T) {
+	before := m.l.Snapshot()
+	res, err := m.l.ReserveCeiling("linux-node-2")
+	if err != nil {
+		return
+	}
+	if !m.w.starting || res.Target <= res.From || res.Target-res.From > before.Pool {
+		t.Fatalf("ceiling %+v: starting %v, pool %d", res, m.w.starting, before.Pool)
+	}
+	if _, err := m.l.ReserveShrink("linux-node-2", 0); err == nil {
+		t.Fatal("shrink during a kubelet start")
+	}
+	m.ceiling = &res
+}
+
+func (m *machine) commitCeiling(t *rapid.T) {
+	if m.ceiling == nil {
+		return
+	}
+	out := ResizeOutcome{AssignedBefore: m.ceiling.From, AssignedAfter: m.ceiling.From, StartupAfter: m.ceiling.From, ObservedAt: m.clk.Now()}
+	if rapid.Bool().Draw(t, "applied") {
+		out.AssignedAfter, out.StartupAfter = m.ceiling.Target, m.ceiling.Target
+	}
+	if err := m.l.CommitCeiling(*m.ceiling, out); err != nil {
+		t.Fatalf("CommitCeiling: %v", err)
+	}
+	m.w.hostFree -= out.AssignedAfter - m.ceiling.From
+	m.w.assigned["linux-node-2"] = out.AssignedAfter
+	m.ceiling = nil
+}
+
 func (m *machine) dispatch(t *rapid.T) {
 	ids := m.l.Dispatchable()
 	for _, id := range ids {
@@ -667,6 +709,9 @@ func TestPropertyLedger(t *testing.T) {
 			"reserveShrink":   m.reserveShrink,
 			"commitShrink":    m.commitShrink,
 			"dispatch":        m.dispatch,
+			"kubeletStart":    m.kubeletStart,
+			"reserveCeiling":  m.reserveCeiling,
+			"commitCeiling":   m.commitCeiling,
 		})
 	})
 }

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/actions-fyi/hvmc/internal/agent"
+	"github.com/actions-fyi/hvmc/internal/agent/guest"
 )
 
 // fakeSystemd is systemd's D-Bus API for the platform's tests.
@@ -52,6 +53,11 @@ func (f *fakeSystemd) ResetFailedUnitContext(_ context.Context, name string) err
 	return nil
 }
 
+func (f *fakeSystemd) ReloadContext(context.Context) error {
+	f.calls = append(f.calls, "reload")
+	return nil
+}
+
 func (f *fakeSystemd) Close() {}
 
 func newTestPlatform(t *testing.T, sd *fakeSystemd) *linuxPlatform {
@@ -60,7 +66,7 @@ func newTestPlatform(t *testing.T, sd *fakeSystemd) *linuxPlatform {
 		clk:  newTestClock(),
 		dial: func(context.Context) (systemd, error) { return sd, nil },
 		ufw:  ufw{path: filepath.Join(t.TempDir(), "no-ufw")},
-		euid: func() int { return 0 },
+		euid: func() int { return 0 }, units: t.TempDir(),
 	}
 }
 
@@ -130,6 +136,8 @@ func TestPackagedUnit(t *testing.T) {
 		"ConfigurationDirectory=" + filepath.Base(filepath.Dir(defaults.Config)),
 		"StateDirectory=" + strings.TrimPrefix(defaults.State, "/var/lib/"),
 		"StateDirectoryMode=0700",
+		"RuntimeDirectory=" + filepath.Base(filepath.Dir(guest.SocketPath)),
+		"RuntimeDirectoryMode=0700",
 		"CapabilityBoundingSet=",
 		"NoNewPrivileges=yes",
 		"ProtectSystem=strict",
@@ -146,10 +154,66 @@ func TestPackagedUnit(t *testing.T) {
 		}
 	}
 	nfpm := readRepoFile(t, "packaging/nfpm.yaml")
-	for _, dst := range []string{LinuxBinaryPath, UnitPath} {
+	for _, dst := range []string{LinuxBinaryPath, UnitPath, packagedDropIn} {
 		if !strings.Contains(nfpm, "dst: "+dst+"\n") {
 			t.Errorf("the package does not install %s", dst)
 		}
+	}
+}
+
+// TestKubeletDropIn: the drop-in runs the installed binary after the agent, a
+// failure never stops kubelet, and unenroll removes only what enroll wrote.
+func TestKubeletDropIn(t *testing.T) {
+	sd := &fakeSystemd{}
+	p := newTestPlatform(t, sd)
+	ctx := t.Context()
+	if err := p.ReleaseKubelet(ctx); err != nil || len(sd.calls) != 0 {
+		t.Errorf("release without a drop-in: %v, %v", err, sd.calls)
+	}
+	for _, unit := range []string{"k3s-agent.service", "kubelet.service"} {
+		if err := p.HoldKubelet(ctx, unit); err != nil {
+			t.Fatal(err)
+		}
+	}
+	own := filepath.Join(p.units, "kubelet.service.d", "override.conf")
+	if err := os.WriteFile(own, []byte("[Service]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(p.units, "k3s-agent.service.d", kubeletDropIn))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{"After=" + UnitName, "ExecStartPre=-" + LinuxBinaryPath + " agent wait-ceiling"} {
+		if !slices.Contains(strings.Split(string(data), "\n"), line) {
+			t.Errorf("drop-in lacks %q", line)
+		}
+	}
+	if err := p.ReleaseKubelet(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(p.units, "*", "*")); !slices.Equal(left, []string{own}) {
+		t.Errorf("left after unenroll: %v", left)
+	}
+	if _, err := os.Stat(filepath.Join(p.units, "k3s-agent.service.d")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("empty directory kept: %v", err)
+	}
+	if !slices.Equal(sd.calls, []string{"reload", "reload", "reload"}) {
+		t.Errorf("systemd calls: %v", sd.calls)
+	}
+}
+
+// TestReleaseKubeletKeepsForeignFile: a drop-in hvmc did not write stays.
+func TestReleaseKubeletKeepsForeignFile(t *testing.T) {
+	p := newTestPlatform(t, &fakeSystemd{})
+	foreign := filepath.Join(p.units, "kubelet.service.d", kubeletDropIn)
+	if err := os.MkdirAll(filepath.Dir(foreign), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(foreign, []byte("[Service]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.ReleaseKubelet(t.Context()); err == nil || !strings.Contains(err.Error(), "hvmc did not write it") {
+		t.Errorf("a foreign file: %v", err)
 	}
 }
 

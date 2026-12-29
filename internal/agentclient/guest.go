@@ -13,8 +13,10 @@ import (
 
 // Guest is a guest agent (DESIGN §4.4). Errors are *RPCError (errors.go).
 type Guest interface {
-	// GetMemory reads the guest's memory now.
-	GetMemory(ctx context.Context) (GuestMemory, error)
+	// GetMemory reads the guest's memory now. fullTotal tells the agent the
+	// least guest total that counts as the VM's full size (§4.8): 0 for a VM
+	// without a ceiling, nil while it is not known.
+	GetMemory(ctx context.Context, fullTotal *int64) (GuestMemory, error)
 	// WatchMemory returns the first reading as soon as the agent sends it,
 	// then one every 5 s and on change. The channel is closed when the
 	// stream ends; the caller watches again.
@@ -28,14 +30,21 @@ type GuestMemory struct {
 	// CommitLimit and CommitAvailable are set by Windows guests only.
 	CommitLimit     *int64
 	CommitAvailable *int64
-	ObservedAt      time.Time
+	// KubeletStarting: `hvmc agent wait-ceiling` waits on the machine.
+	KubeletStarting bool
+	// BootID changes with every boot; empty when the agent does not know it.
+	BootID     string
+	ObservedAt time.Time
 	// Agent is set by GetMemory only.
 	Agent AgentInfo
 }
 
 // Observation returns the reading in the ledger's form for vm.
 func (m GuestMemory) Observation(vm string) *ledger.GuestObservation {
-	o := &ledger.GuestObservation{VM: ledger.VMName(vm), Total: m.Total, Available: m.Available, ObservedAt: m.ObservedAt}
+	o := &ledger.GuestObservation{
+		VM: ledger.VMName(vm), Total: m.Total, Available: m.Available,
+		KubeletStarting: m.KubeletStarting, ObservedAt: m.ObservedAt,
+	}
 	if m.CommitLimit != nil {
 		o.CommitLimit = *m.CommitLimit
 	}
@@ -46,18 +55,39 @@ func (m GuestMemory) Observation(vm string) *ledger.GuestObservation {
 }
 
 // Offset is the difference between a VM's assigned memory and its guest's
-// total (firmware and kernel reservations), recorded on first contact
+// total (firmware and kernel reservations), recorded on first contact and after every boot
 // (DESIGN §4.4).
 func Offset(assigned, guestTotal int64) int64 { return assigned - guestTotal }
 
-// Verified reports whether a grow to assigned is visible in the guest:
-// guest total ≥ assigned − offset − step/2 (DESIGN §4.4).
-func Verified(guestTotal, assigned, offset, step int64) bool {
-	return guestTotal >= assigned-offset-step/2
+// Baseline is a VM's offset and the assignment it was measured at.
+type Baseline struct {
+	Offset   int64
+	Assigned int64
+	// Linux: memory added above Assigned is hot-added, and the kernel uses
+	// about 1/64 of it to manage it.
+	Linux bool
+}
+
+// ExpectedTotal is the least guest total that shows an assignment of assigned
+// (DESIGN §4.4).
+func (b Baseline) ExpectedTotal(assigned, step int64) int64 {
+	want := assigned - b.Offset - step/2
+	if b.Linux {
+		want -= max(assigned-b.Assigned, 0) / 64
+	}
+	return want
+}
+
+// Verified reports whether a grow to assigned is visible in the guest.
+func (b Baseline) Verified(guestTotal, assigned, step int64) bool {
+	return guestTotal >= b.ExpectedTotal(assigned, step)
 }
 
 func guestMemoryFromProto(m *agentv1.GuestMemory) GuestMemory {
-	out := GuestMemory{Total: m.GetTotalBytes(), Available: m.GetAvailableBytes(), ObservedAt: timeOf(m.GetObservedAt())}
+	out := GuestMemory{
+		Total: m.GetTotalBytes(), Available: m.GetAvailableBytes(),
+		KubeletStarting: m.GetKubeletStarting(), BootID: m.GetBootId(), ObservedAt: timeOf(m.GetObservedAt()),
+	}
 	if m.CommitLimitBytes != nil {
 		v := m.GetCommitLimitBytes()
 		out.CommitLimit = &v
@@ -88,8 +118,8 @@ func newGuestClient(agent string, cc grpc.ClientConnInterface) *guestClient {
 }
 
 // GetMemory implements Guest.
-func (g *guestClient) GetMemory(ctx context.Context) (GuestMemory, error) {
-	resp, err := g.c.GetMemory(ctx, &agentv1.GetMemoryRequest{})
+func (g *guestClient) GetMemory(ctx context.Context, fullTotal *int64) (GuestMemory, error) {
+	resp, err := g.c.GetMemory(ctx, &agentv1.GetMemoryRequest{FullTotalBytes: fullTotal})
 	if err != nil {
 		return GuestMemory{}, call{agent: g.agent, method: "GetMemory"}.wrap(err)
 	}

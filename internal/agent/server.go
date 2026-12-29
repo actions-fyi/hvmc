@@ -59,6 +59,7 @@ type Service interface {
 // Deps is what the framework hands to a role.
 type Deps struct {
 	Config    Config
+	Paths     Paths
 	Clock     Clock
 	Log       *slog.Logger
 	Readiness *Readiness
@@ -252,7 +253,7 @@ func (l collectorList) Collect(ch chan<- prometheus.Metric) {
 // Deps returns what a role needs, with reg as its metrics registerer.
 func (a *Agent) Deps(reg prometheus.Registerer) Deps {
 	return Deps{
-		Config: a.cfg, Clock: a.clk, Log: a.log, Readiness: a.ready, Audit: a.audit,
+		Config: a.cfg, Paths: a.opts.Paths, Clock: a.clk, Log: a.log, Readiness: a.ready, Audit: a.audit,
 		Policy: a.policy, Certs: a.certs, Metrics: reg, Version: a.opts.Version,
 	}
 }

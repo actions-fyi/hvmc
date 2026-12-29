@@ -52,6 +52,8 @@ type Sim struct {
 	certs    map[string]*certState
 	health   map[string]*health.Server
 	calls    map[string]int
+	// fullTotals are the last full_total_bytes per guest agent.
+	fullTotals map[string]int64
 }
 
 // frozenView is what a stale agent keeps serving.
@@ -88,17 +90,18 @@ func WithCertificateAuthority(pool *x509.CertPool) Option {
 // to it have no effect.
 func New(sc *Scenario, opts ...Option) (*Sim, error) {
 	s := &Sim{
-		clock:    RealClock(),
-		version:  DefaultAgentVersion,
-		writeSem: make(chan struct{}, 1),
-		sc:       &Scenario{},
-		changed:  make(chan struct{}),
-		frozen:   map[string]*frozenView{},
-		lags:     map[string]*guestLag{},
-		targets:  map[string]Bytes{},
-		certs:    map[string]*certState{},
-		health:   map[string]*health.Server{},
-		calls:    map[string]int{},
+		clock:      RealClock(),
+		version:    DefaultAgentVersion,
+		writeSem:   make(chan struct{}, 1),
+		sc:         &Scenario{},
+		changed:    make(chan struct{}),
+		frozen:     map[string]*frozenView{},
+		lags:       map[string]*guestLag{},
+		targets:    map[string]Bytes{},
+		certs:      map[string]*certState{},
+		health:     map[string]*health.Server{},
+		calls:      map[string]int{},
+		fullTotals: map[string]int64{},
 	}
 	for _, o := range opts {
 		o(s)
@@ -525,6 +528,12 @@ func (s *Sim) liveMemoryLocked(g *GuestSpec, at time.Time) *agentv1.GuestMemory 
 		TotalBytes:     int64(g.Total),
 		AvailableBytes: int64(max(g.Total-g.Used, 0)),
 		ObservedAt:     timestamppb.New(at),
+	}
+	if g.OS != OSWindows {
+		m.KubeletStarting, m.BootId = g.KubeletStarting, g.BootID
+		if m.BootId == "" {
+			m.BootId = "boot-1"
+		}
 	}
 	if g.OS == OSWindows {
 		committed := g.Committed

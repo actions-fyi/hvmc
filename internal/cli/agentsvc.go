@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/actions-fyi/hvmc/internal/agent"
+	"github.com/actions-fyi/hvmc/internal/agent/guest"
 	"github.com/actions-fyi/hvmc/internal/agent/svc"
 )
 
@@ -37,6 +38,7 @@ func newAgentEnrollCommand(e env) *cobra.Command {
 		RunE:  func(cmd *cobra.Command, _ []string) error { return runAgentEnroll(cmd, e) },
 	}
 	addEnrollFlags(cmd, "enroll")
+	cmd.Flags().String("kubelet-unit", "", "systemd service that runs kubelet on this node, if it is not rke2-agent.service:\nit then waits for the VM's full size before it starts")
 	addAgentPathFlags(cmd)
 	return cmd
 }
@@ -49,7 +51,7 @@ func runAgentEnroll(cmd *cobra.Command, e env) error {
 	for _, f := range []struct {
 		name string
 		dst  *string
-	}{{"enroll", &o.Enroll}, {"token", &o.Token}, {"ca-sha256", &o.CASHA256}, {"agent", &o.Agent}} {
+	}{{"enroll", &o.Enroll}, {"token", &o.Token}, {"ca-sha256", &o.CASHA256}, {"agent", &o.Agent}, {"kubelet-unit", &o.KubeletUnit}} {
 		*f.dst, _ = cmd.Flags().GetString(f.name)
 	}
 	role, _ := cmd.Flags().GetString("role")
@@ -84,7 +86,7 @@ func newAgentUnenrollCommand(e env) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "unenroll",
 		Short: "Stop the agent and remove its enrollment and machine setup",
-		Long: "Stop the service and remove its firewall rules, a host's Hyper-V Administrators\n" +
+		Long: "Stop the service and remove its firewall rules, the drop-in of --kubelet-unit, a host's Hyper-V Administrators\n" +
 			"membership, agent.yaml, the keys, the pending policy, the audit log and the logs, run\n" +
 			"as Administrator (Windows) or root (Linux). With --keep-state the files stay, so\n" +
 			"`hvmc agent enroll` sets the machine up again without a new token. The hvmc package\n" +
@@ -104,6 +106,24 @@ func newAgentUnenrollCommand(e env) *cobra.Command {
 	cmd.Flags().Bool("keep-state", false, "keep agent.yaml, the keys, the pending policy, the audit log and the logs")
 	addAgentPathFlags(cmd)
 	return cmd
+}
+
+// newAgentWaitCeilingCommand is what holds back kubelet on a resizable Linux
+// node (DESIGN §4.8).
+func newAgentWaitCeilingCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "wait-ceiling",
+		Short: "Wait until this VM has its full size (run before kubelet starts)",
+		Long: "kubelet reads the size of the machine only when it starts. On a Linux node whose VM\n" +
+			"hvmc resizes, this command returns once the VM has its full size, and at the latest\n" +
+			"after 5 minutes. On any other machine it returns at once. It never fails, so it\n" +
+			"cannot keep kubelet from starting. The package runs it before rke2-agent.service;\n" +
+			"for another unit see `hvmc agent enroll --kubelet-unit`.",
+		Args: noArgs,
+		Run: func(cmd *cobra.Command, _ []string) {
+			guest.WaitCeiling(cmd.Context(), guest.SocketPath, cmd.OutOrStdout())
+		},
+	}
 }
 
 // newAgentConfigureServiceCommand is the MSI's configuration step: it

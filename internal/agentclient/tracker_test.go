@@ -39,12 +39,12 @@ func (e *env) wantGranted() {
 // the guest reading.
 func (e *env) wantOffsetFromSecondRound(tr *agentclient.Tracker) {
 	e.t.Helper()
-	if _, ok := tr.Offset("vm-a"); ok {
+	if _, ok := tr.Baseline("vm-a"); ok {
 		e.t.Error("offset(vm-a) recorded from a single host reading")
 	}
 	tr.Poll(e.ctx)
-	if off, ok := tr.Offset("vm-a"); !ok || off != 256*mib {
-		e.t.Errorf("offset(vm-a) = %d, %v; want 256Mi", off, ok)
+	if off, ok := tr.Baseline("vm-a"); !ok || off.Offset != 256*mib {
+		e.t.Errorf("offset(vm-a) = %d, %v; want 256Mi", off.Offset, ok)
 	}
 }
 
@@ -267,7 +267,7 @@ func TestConfigureRemovesAgents(t *testing.T) {
 	if v := e.gauge("hvmc_agent_up", map[string]string{"agent": "vm-a"}); v != -1 {
 		t.Errorf("hvmc_agent_up for a removed agent = %v", v)
 	}
-	if _, ok := tr.Offset("vm-a"); ok {
+	if _, ok := tr.Baseline("vm-a"); ok {
 		t.Error("offset kept for a removed agent")
 	}
 }
@@ -429,17 +429,17 @@ func TestOffsetNotTakenAcrossResize(t *testing.T) {
 	hostAt(8 * gib)
 	guestAt(10*gib - 256*mib) // the VM was grown to 10Gi in between
 	hostAt(10 * gib)
-	if off, ok := tr.Offset("vm-a"); ok {
-		t.Fatalf("offset(vm-a) = %d recorded across a resize", off)
+	if off, ok := tr.Baseline("vm-a"); ok {
+		t.Fatalf("offset(vm-a) = %d recorded across a resize", off.Offset)
 	}
 	hostAt(10 * gib)
 	guestAt(10*gib - 256*mib)
-	if _, ok := tr.Offset("vm-a"); ok {
+	if _, ok := tr.Baseline("vm-a"); ok {
 		t.Fatal("offset(vm-a) recorded before a host reading followed the guest reading")
 	}
 	hostAt(10 * gib)
-	if off, ok := tr.Offset("vm-a"); !ok || off != 256*mib {
-		t.Errorf("offset(vm-a) = %d, %v; want 256Mi", off, ok)
+	if off, ok := tr.Baseline("vm-a"); !ok || off.Offset != 256*mib {
+		t.Errorf("offset(vm-a) = %d, %v; want 256Mi", off.Offset, ok)
 	}
 }
 
@@ -630,5 +630,40 @@ func TestTrackerReportsOffset(t *testing.T) {
 	tr.Poll(e.ctx)
 	if got := usable(); got != 12*gib {
 		t.Errorf("usableMax %d, want 12Gi", got)
+	}
+}
+
+// TestTrackerBoot: the offset of a VM is measured again after it booted, since
+// its kernel may reserve another amount at another size.
+func TestTrackerBoot(t *testing.T) {
+	e := newEnv(t)
+	tr := e.tracker()
+	host := agentclient.TrackedForTest(tr, "host")
+	guest := agentclient.TrackedForTest(tr, "vm-a")
+	round := func(boot string, assigned, total int64) {
+		for range 2 {
+			agentclient.ObserveHostForTest(tr, host, agentclient.HostInfo{Name: "host", Total: 64 * gib, Free: 40 * gib, ObservedAt: e.clk.Now()},
+				[]agentclient.VMInfo{{Name: "vm-a", State: agentclient.VMStateRunning, Assigned: assigned, Startup: assigned, ObservedAt: e.clk.Now()}})
+			e.clk.Advance(time.Second)
+			agentclient.ObserveGuestForTest(tr, guest, agentclient.GuestMemory{Total: total, Available: gib, BootID: boot, ObservedAt: e.clk.Now()})
+			e.clk.Advance(time.Second)
+		}
+	}
+	for _, tc := range []struct {
+		boot                    string
+		assigned, total, offset int64
+	}{
+		{"one", 10 * gib, 10*gib - 512*mib, 512 * mib},
+		{"one", 8 * gib, 8*gib - 600*mib, 512 * mib}, // a resize alone keeps it
+		{"two", 8 * gib, 8*gib - 256*mib, 256 * mib},
+	} {
+		round(tc.boot, tc.assigned, tc.total)
+		if b, ok := tr.Baseline("vm-a"); !ok || b.Offset != tc.offset {
+			t.Errorf("boot %s at %d: offset %d, %v; want %d", tc.boot, tc.assigned, b.Offset, ok, tc.offset)
+		}
+	}
+	agentclient.ObserveGuestForTest(tr, guest, agentclient.GuestMemory{Total: gib, BootID: "three", ObservedAt: e.clk.Now()})
+	if _, ok := tr.Baseline("vm-a"); ok {
+		t.Error("the offset outlives the boot it was measured in")
 	}
 }

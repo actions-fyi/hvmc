@@ -134,11 +134,16 @@ type vmQ struct {
 	podData       PodDataState
 	kubelet       KubeletCapacityState
 	usableMax     int64
-	floor         int64
-	headroom      int64
-	committed     int64
-	inflight      int64
-	// busy: a grow with a resize, a hold or a shrink is in flight.
+	// kubeletStarting: kubelet is starting or has not reported its capacity
+	// since, so the VM must not shrink. ceilingNeed is what the VM still has
+	// to grow for it.
+	kubeletStarting bool
+	ceilingNeed     int64
+	floor           int64
+	headroom        int64
+	committed       int64
+	inflight        int64
+	// busy: a grow with a resize, a hold, a shrink or a ceiling is in flight.
 	busy bool
 }
 
@@ -292,6 +297,10 @@ func (l *Ledger) vmQuantities(name VMName, now time.Time, a *vmAgg) *vmQ {
 		target = max(target, v.holdTarget)
 		q.busy = true
 	}
+	if v.ceiling != nil {
+		target = max(target, v.ceiling.Target)
+		q.busy = true
+	}
 	forHeadroom := q.assigned
 	if v.shrink != nil {
 		forHeadroom = min(forHeadroom, v.shrink.Target)
@@ -301,6 +310,7 @@ func (l *Ledger) vmQuantities(name VMName, now time.Time, a *vmAgg) *vmQ {
 	if target > q.assigned {
 		q.inflight = target - q.assigned
 	}
+	l.kubeletStartQuantities(q, v, now)
 	q.committed = committedOf(committedInput{
 		managed: true, mode: cfg.Mode, dmAcct: l.cfg.DMAccounting,
 		assigned: q.assigned, floor: q.floor,

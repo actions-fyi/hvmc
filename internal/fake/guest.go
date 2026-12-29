@@ -54,7 +54,7 @@ func guestAgentInfo(version, os string) *agentv1.AgentInfo {
 }
 
 // GetMemory implements agentv1.GuestAgentServer.
-func (g *guestServer) GetMemory(ctx context.Context, _ *agentv1.GetMemoryRequest) (*agentv1.GetMemoryResponse, error) {
+func (g *guestServer) GetMemory(ctx context.Context, req *agentv1.GetMemoryRequest) (*agentv1.GetMemoryResponse, error) {
 	s := g.sim
 	if err := s.enter(ctx, g.name, "GetMemory", false); err != nil {
 		return nil, err
@@ -64,6 +64,9 @@ func (g *guestServer) GetMemory(ctx context.Context, _ *agentv1.GetMemoryRequest
 	m, info, err := g.readingLocked()
 	if err != nil {
 		return nil, err
+	}
+	if req.FullTotalBytes != nil {
+		s.fullTotals[g.name] = req.GetFullTotalBytes()
 	}
 	return &agentv1.GetMemoryResponse{Memory: m, Agent: info}, nil
 }

@@ -26,11 +26,16 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// GetMemoryRequest is empty.
+// GetMemoryRequest carries what the guest needs to know about its VM.
 type GetMemoryRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The least total_bytes that counts as the full size of the VM; `hvmc agent
+	// wait-ceiling` holds back kubelet until the guest reaches it (DESIGN
+	// §4.8). 0: the VM has no ceiling to restore. Unset: not known at the
+	// moment; the agent keeps the last value it received.
+	FullTotalBytes *int64 `protobuf:"varint,1,opt,name=full_total_bytes,json=fullTotalBytes,proto3,oneof" json:"full_total_bytes,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *GetMemoryRequest) Reset() {
@@ -61,6 +66,13 @@ func (x *GetMemoryRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use GetMemoryRequest.ProtoReflect.Descriptor instead.
 func (*GetMemoryRequest) Descriptor() ([]byte, []int) {
 	return file_hvmc_agent_v1_guest_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *GetMemoryRequest) GetFullTotalBytes() int64 {
+	if x != nil && x.FullTotalBytes != nil {
+		return *x.FullTotalBytes
+	}
+	return 0
 }
 
 // GetMemoryResponse holds one reading and the agent's identity.
@@ -219,7 +231,13 @@ type GuestMemory struct {
 	// committed). Unset on Linux.
 	CommitAvailableBytes *int64 `protobuf:"varint,4,opt,name=commit_available_bytes,json=commitAvailableBytes,proto3,oneof" json:"commit_available_bytes,omitempty"`
 	// When the values were read.
-	ObservedAt    *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=observed_at,json=observedAt,proto3" json:"observed_at,omitempty"`
+	ObservedAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=observed_at,json=observedAt,proto3" json:"observed_at,omitempty"`
+	// Linux only: true while `hvmc agent wait-ceiling` waits on this machine,
+	// so kubelet is about to start and needs the VM at its full size.
+	KubeletStarting bool `protobuf:"varint,6,opt,name=kubelet_starting,json=kubeletStarting,proto3" json:"kubelet_starting,omitempty"`
+	// Linux only: the kernel's boot ID, which changes with every boot. Empty
+	// when not known.
+	BootId        string `protobuf:"bytes,7,opt,name=boot_id,json=bootId,proto3" json:"boot_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -289,18 +307,34 @@ func (x *GuestMemory) GetObservedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *GuestMemory) GetKubeletStarting() bool {
+	if x != nil {
+		return x.KubeletStarting
+	}
+	return false
+}
+
+func (x *GuestMemory) GetBootId() string {
+	if x != nil {
+		return x.BootId
+	}
+	return ""
+}
+
 var File_hvmc_agent_v1_guest_proto protoreflect.FileDescriptor
 
 const file_hvmc_agent_v1_guest_proto_rawDesc = "" +
 	"\n" +
-	"\x19hvmc/agent/v1/guest.proto\x12\rhvmc.agent.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1ahvmc/agent/v1/common.proto\"\x12\n" +
-	"\x10GetMemoryRequest\"w\n" +
+	"\x19hvmc/agent/v1/guest.proto\x12\rhvmc.agent.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1ahvmc/agent/v1/common.proto\"V\n" +
+	"\x10GetMemoryRequest\x12-\n" +
+	"\x10full_total_bytes\x18\x01 \x01(\x03H\x00R\x0efullTotalBytes\x88\x01\x01B\x13\n" +
+	"\x11_full_total_bytes\"w\n" +
 	"\x11GetMemoryResponse\x122\n" +
 	"\x06memory\x18\x01 \x01(\v2\x1a.hvmc.agent.v1.GuestMemoryR\x06memory\x12.\n" +
 	"\x05agent\x18\x02 \x01(\v2\x18.hvmc.agent.v1.AgentInfoR\x05agent\"\x14\n" +
 	"\x12WatchMemoryRequest\"I\n" +
 	"\x13WatchMemoryResponse\x122\n" +
-	"\x06memory\x18\x01 \x01(\v2\x1a.hvmc.agent.v1.GuestMemoryR\x06memory\"\xb4\x02\n" +
+	"\x06memory\x18\x01 \x01(\v2\x1a.hvmc.agent.v1.GuestMemoryR\x06memory\"\xf8\x02\n" +
 	"\vGuestMemory\x12\x1f\n" +
 	"\vtotal_bytes\x18\x01 \x01(\x03R\n" +
 	"totalBytes\x12'\n" +
@@ -308,7 +342,9 @@ const file_hvmc_agent_v1_guest_proto_rawDesc = "" +
 	"\x12commit_limit_bytes\x18\x03 \x01(\x03H\x00R\x10commitLimitBytes\x88\x01\x01\x129\n" +
 	"\x16commit_available_bytes\x18\x04 \x01(\x03H\x01R\x14commitAvailableBytes\x88\x01\x01\x12;\n" +
 	"\vobserved_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"observedAtB\x15\n" +
+	"observedAt\x12)\n" +
+	"\x10kubelet_starting\x18\x06 \x01(\bR\x0fkubeletStarting\x12\x17\n" +
+	"\aboot_id\x18\a \x01(\tR\x06bootIdB\x15\n" +
 	"\x13_commit_limit_bytesB\x19\n" +
 	"\x17_commit_available_bytes2\xb4\x01\n" +
 	"\n" +
@@ -360,6 +396,7 @@ func file_hvmc_agent_v1_guest_proto_init() {
 		return
 	}
 	file_hvmc_agent_v1_common_proto_init()
+	file_hvmc_agent_v1_guest_proto_msgTypes[0].OneofWrappers = []any{}
 	file_hvmc_agent_v1_guest_proto_msgTypes[4].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

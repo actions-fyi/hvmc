@@ -249,6 +249,7 @@ func vmStatus(v ledger.VMView, prev []metav1.Condition, gen int64) v1alpha1.VMSt
 	}
 	podDataStatus(&out, v, gen)
 	kubeletCapacityStatus(&out, v, gen)
+	dynamicMemoryStatus(&out, v, gen)
 	if v.GuestOS == ledger.GuestWindows && v.UsedKnown && v.CommitLimit > 0 {
 		if v.CommitLimit > v.GuestTotal {
 			setCondition(&out.Conditions, v1alpha1.ConditionPageFileEnabled, true, v1alpha1.ReasonPageFileEnabled,
@@ -280,6 +281,21 @@ func podDataStatus(out *v1alpha1.VMStatus, v ledger.VMView, gen int64) {
 	default:
 		setCondition(&out.Conditions, v1alpha1.ConditionPodDataFresh, false, v1alpha1.ReasonPodDataMissing,
 			"no pod data since the coordinator leader started; its log has the cause", gen)
+	}
+}
+
+// dynamicMemoryStatus sets DynamicMemoryEnabled, which only a fixed or static
+// VM has. While the host reports nothing it keeps its last value.
+func dynamicMemoryStatus(out *v1alpha1.VMStatus, v ledger.VMView, gen int64) {
+	switch {
+	case v.Mode == ledger.ModeDynamic:
+		meta.RemoveStatusCondition(&out.Conditions, v1alpha1.ConditionDynamicMemoryEnabled)
+	case v.State == ledger.VMMissing:
+	case v.Dynamic != nil:
+		setCondition(&out.Conditions, v1alpha1.ConditionDynamicMemoryEnabled, true, v1alpha1.ReasonDynamicMemoryEnabled,
+			fmt.Sprintf("Hyper-V Dynamic Memory is on, but mode %s needs static memory; turn it off while the VM is off", v.Mode), gen)
+	default:
+		setCondition(&out.Conditions, v1alpha1.ConditionDynamicMemoryEnabled, false, v1alpha1.ReasonDynamicMemoryDisabled, "", gen)
 	}
 }
 

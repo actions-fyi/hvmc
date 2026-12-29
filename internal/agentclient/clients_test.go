@@ -184,7 +184,7 @@ func TestGuestClient(t *testing.T) {
 	e.sync()
 	g := e.guest()
 
-	m, err := g.GetMemory(e.ctx)
+	m, err := g.GetMemory(e.ctx, nil)
 	must(t, err)
 	total := 8*gib - 256*mib
 	if m.Total != total || m.Available != total-3*gib || m.CommitLimit == nil || *m.CommitLimit != total+2*gib ||
@@ -207,7 +207,7 @@ func TestGuestClient(t *testing.T) {
 	}
 
 	must(t, e.sim.UpdateGuest("vm-a", func(g *fake.GuestSpec) { g.SourceDown = true }))
-	_, err = g.GetMemory(e.ctx)
+	_, err = g.GetMemory(e.ctx, nil)
 	wantErr(t, err, agentclient.ErrUnavailable)
 	if _, open := <-ch; open {
 		t.Error("WatchMemory channel still open after the stream ended")
@@ -220,19 +220,27 @@ func TestGuestClient(t *testing.T) {
 }
 
 func TestVerified(t *testing.T) {
-	step := 256 * mib
-	offset := 256 * mib
-	if !agentclient.Verified(10*gib-offset, 10*gib, offset, step) {
-		t.Error("exact total not verified")
-	}
-	if !agentclient.Verified(10*gib-offset-step/2, 10*gib, offset, step) {
-		t.Error("total within step/2 not verified")
-	}
-	if agentclient.Verified(8*gib-offset, 10*gib, offset, step) {
-		t.Error("old total verified")
-	}
-	if got := agentclient.Offset(8*gib, 8*gib-offset); got != offset {
-		t.Errorf("Offset = %d", got)
+	const step, offset = 256 * mib, 256 * mib
+	win := agentclient.Baseline{Offset: agentclient.Offset(8*gib, 8*gib-offset), Assigned: 8 * gib}
+	linux := win
+	linux.Linux = true
+	for _, tc := range []struct {
+		name            string
+		base            agentclient.Baseline
+		total, assigned int64
+		want            bool
+	}{
+		{"exact total", win, 10*gib - offset, 10 * gib, true},
+		{"within step/2", win, 10*gib - offset - step/2, 10 * gib, true},
+		{"below step/2", win, 10*gib - offset - step/2 - 1, 10 * gib, false},
+		{"old total", win, 8*gib - offset, 10 * gib, false},
+		{"hot-add on Linux", linux, 10*gib - offset - step/2 - 2*gib/64, 10 * gib, true},
+		{"more than hot-add costs", linux, 10*gib - offset - step/2 - 2*gib/64 - 1, 10 * gib, false},
+		{"Linux below the measured size", linux, 6*gib - offset - step/2 - 1, 6 * gib, false},
+	} {
+		if got := tc.base.Verified(tc.total, tc.assigned, step); got != tc.want {
+			t.Errorf("%s: verified %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }
 

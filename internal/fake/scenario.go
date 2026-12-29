@@ -273,6 +273,12 @@ type GuestSpec struct {
 	// TotalLag is how long after a grow the guest's total still reports the
 	// old value.
 	TotalLag Duration `json:"totalLag,omitempty"`
+	// KubeletStarting reports that kubelet in this guest waits for the VM's
+	// full size, as `hvmc agent wait-ceiling` does.
+	KubeletStarting bool `json:"kubeletStarting,omitempty"`
+	// BootID is the boot ID a Linux guest reports; a new one is a reboot.
+	// Default "boot-1".
+	BootID string `json:"bootID,omitempty"`
 	// SourceDown makes the memory source unreadable: GetMemory fails with
 	// UNAVAILABLE, WatchMemory streams end, health reports NOT_SERVING.
 	SourceDown bool `json:"sourceDown,omitempty"`

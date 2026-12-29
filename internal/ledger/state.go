@@ -154,6 +154,7 @@ var (
 	ErrVMUnknown         = errors.New("ledger: VM state unknown")
 	ErrVMBusy            = errors.New("ledger: VM has an operation in flight")
 	ErrNotResizable      = errors.New("ledger: VM cannot be shrunk")
+	ErrKubeletStarting   = errors.New("ledger: kubelet on the VM is starting and needs its full size")
 	ErrNothingToShrink   = errors.New("ledger: target does not shrink the VM")
 )
 

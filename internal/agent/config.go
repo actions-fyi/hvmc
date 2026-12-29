@@ -251,6 +251,7 @@ type Paths struct {
 // File names inside the state directory.
 const (
 	caFile              = "ca.crt"
+	fullTotalFile       = "full-total"
 	servingFile         = "serving.pem"
 	previousServingFile = "serving.previous.pem"
 	pendingPolicyFile   = "policy.pending.yaml"
@@ -293,6 +294,14 @@ func (p Paths) PendingPolicy() string { return filepath.Join(p.State, pendingPol
 
 // AuditLog is the JSON-lines audit log of every write.
 func (p Paths) AuditLog() string { return filepath.Join(p.State, auditFile) }
+
+// FullTotal is the last full_total_bytes the guest agent received (DESIGN
+// §4.8).
+func (p Paths) FullTotal() string { return filepath.Join(p.State, fullTotalFile) }
+
+// WriteStateFile replaces a file in the state directory; only the agent's
+// account can read it.
+func WriteStateFile(path string, data []byte) error { return writeFileAtomic(path, data, 0o600) }
 
 // writeFileAtomic replaces path with data: temporary file in the same
 // directory, sync, chmod, rename. On Windows the file inherits the ACL of

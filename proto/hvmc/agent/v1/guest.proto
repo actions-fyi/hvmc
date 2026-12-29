@@ -20,14 +20,20 @@ service GuestAgent {
   rpc GetMemory(GetMemoryRequest) returns (GetMemoryResponse);
 
   // WatchMemory streams the guest's memory: one reading immediately after the
-  // call, then one whenever any reported value (total, available or a
-  // commit figure) differs from the last reading sent, and at least every
+  // call, then one whenever any reported value (total, available, a commit
+  // figure or kubelet_starting) differs from the last reading sent, and at least every
   // 5 s even without a change.
   rpc WatchMemory(WatchMemoryRequest) returns (stream WatchMemoryResponse);
 }
 
-// GetMemoryRequest is empty.
-message GetMemoryRequest {}
+// GetMemoryRequest carries what the guest needs to know about its VM.
+message GetMemoryRequest {
+  // The least total_bytes that counts as the full size of the VM; `hvmc agent
+  // wait-ceiling` holds back kubelet until the guest reaches it (DESIGN
+  // §4.8). 0: the VM has no ceiling to restore. Unset: not known at the
+  // moment; the agent keeps the last value it received.
+  optional int64 full_total_bytes = 1;
+}
 
 // GetMemoryResponse holds one reading and the agent's identity.
 message GetMemoryResponse {
@@ -64,4 +70,10 @@ message GuestMemory {
   optional int64 commit_available_bytes = 4;
   // When the values were read.
   google.protobuf.Timestamp observed_at = 5;
+  // Linux only: true while `hvmc agent wait-ceiling` waits on this machine,
+  // so kubelet is about to start and needs the VM at its full size.
+  bool kubelet_starting = 6;
+  // Linux only: the kernel's boot ID, which changes with every boot. Empty
+  // when not known.
+  string boot_id = 7;
 }
