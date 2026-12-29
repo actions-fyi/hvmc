@@ -358,6 +358,33 @@ func TestKubeletCapacityStatus(t *testing.T) {
 	}
 }
 
+// TestDynamicMemoryStatus: only a fixed or static VM has the condition, and a
+// VM the host does not report keeps the last value.
+func TestDynamicMemoryStatus(t *testing.T) {
+	on := &ledger.DynamicMemory{}
+	for _, tc := range []struct {
+		name string
+		v    ledger.VMView
+		want string
+	}{
+		{"fixed, on", ledger.VMView{Mode: ledger.ModeFixed, State: ledger.VMReady, Dynamic: on}, "True"},
+		{"static, on", ledger.VMView{Mode: ledger.ModeStatic, State: ledger.VMReady, Dynamic: on}, "True"},
+		{"static, off", ledger.VMView{Mode: ledger.ModeStatic, State: ledger.VMReady}, "False"},
+		{"dynamic, on", ledger.VMView{Mode: ledger.ModeDynamic, State: ledger.VMReady, Dynamic: on}, "-"},
+		{"not reported", ledger.VMView{Mode: ledger.ModeStatic, State: ledger.VMMissing}, "Unknown"},
+	} {
+		prev := []metav1.Condition{{Type: v1alpha1.ConditionDynamicMemoryEnabled, Status: metav1.ConditionUnknown, Reason: "Old"}}
+		tc.v.Name, tc.v.Managed = "vm", true
+		got := "-"
+		if c := meta.FindStatusCondition(vmStatus(tc.v, prev, 1).Conditions, v1alpha1.ConditionDynamicMemoryEnabled); c != nil {
+			got = string(c.Status)
+		}
+		if got != tc.want {
+			t.Errorf("%s: %s, want %s", tc.name, got, tc.want)
+		}
+	}
+}
+
 // TestDevApplyUnchanged: re-applying an unchanged scenario keeps the policy
 // the coordinator proposed; a changed one replaces the simulation's state.
 func TestDevApplyUnchanged(t *testing.T) {

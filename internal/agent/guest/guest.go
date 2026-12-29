@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"runtime"
 	"sync"
 	"time"
@@ -67,16 +68,28 @@ type Service struct {
 	last    *agentv1.GuestMemory // last successful reading
 	lastOK  time.Time            // when it was read
 	lastErr error                // error of the last read, nil after a success
-	changed chan struct{}        // closed and replaced when a reading differs
+	changed chan struct{}        // closed and replaced when a reading or fullTotal differs
+
+	bootID string
+	// fullTotal is the last full_total_bytes received, stored in
+	// fullTotalPath; starting counts the commands that hold back kubelet.
+	fullTotal     int64
+	fullTotalPath string
+	starting      int
+	peerAllowed   func(net.Conn) error
 }
 
 // New returns the guest service with this operating system's memory source.
-func New() *Service { return NewWithSource(platformSource, currentOS()) }
+func New() *Service {
+	s := NewWithSource(platformSource, currentOS())
+	s.bootID = platformBootID()
+	return s
+}
 
 // NewWithSource returns the guest service reading src and reporting os in
 // AgentInfo.
 func NewWithSource(src Source, os agentv1.OperatingSystem) *Service {
-	return &Service{src: src, os: os, changed: make(chan struct{}), log: slog.New(slog.DiscardHandler)}
+	return &Service{src: src, os: os, changed: make(chan struct{}), log: slog.New(slog.DiscardHandler), peerAllowed: rootPeer}
 }
 
 func currentOS() agentv1.OperatingSystem {
@@ -103,13 +116,29 @@ func (s *Service) Register(reg grpc.ServiceRegistrar, deps agent.Deps) error {
 	if deps.Log != nil {
 		s.log = deps.Log
 	}
+	if deps.Paths.State != "" {
+		s.fullTotalPath = deps.Paths.FullTotal()
+		var err error
+		if s.fullTotal, err = loadFullTotal(s.fullTotalPath); err != nil {
+			s.log.Warn("the full size of the VM is not known until the coordinator sends it", "err", err)
+		}
+	}
 	agentv1.RegisterGuestAgentServer(reg, &server{s: s})
 	return deps.Readiness.Register(ReadinessCheck, s.checkFresh)
 }
 
 // Run implements agent.Service: it polls the memory source every
-// PollInterval until ctx ends.
+// PollInterval until ctx ends, and serves the socket of `hvmc agent
+// wait-ceiling` where the unit provides a directory for it.
 func (s *Service) Run(ctx context.Context) error {
+	// Before the first reading makes the agent ready: kubelet's unit starts
+	// after this one is.
+	switch lis, err := listenCeiling(ctx); {
+	case err != nil:
+		s.log.Error("no socket for wait-ceiling; kubelet starts without waiting", "err", err)
+	case lis != nil:
+		go s.serveCeiling(ctx, lis)
+	}
 	for {
 		if _, _, err := s.sample(); err != nil {
 			s.log.Warn("memory source could not be read", "err", err)
@@ -142,6 +171,7 @@ func (s *Service) sample() (*agentv1.GuestMemory, <-chan struct{}, error) {
 		return nil, s.changed, unavailable(err)
 	}
 	m := r.proto(now)
+	m.KubeletStarting, m.BootId = s.starting > 0, s.bootID
 	if s.last != nil && !sameMemory(s.last, m) {
 		s.notifyLocked()
 	}
@@ -218,7 +248,10 @@ type server struct {
 }
 
 // GetMemory implements agentv1.GuestAgentServer: it reads the source now.
-func (g *server) GetMemory(context.Context, *agentv1.GetMemoryRequest) (*agentv1.GetMemoryResponse, error) {
+func (g *server) GetMemory(_ context.Context, req *agentv1.GetMemoryRequest) (*agentv1.GetMemoryResponse, error) {
+	if req.FullTotalBytes != nil {
+		g.s.setFullTotal(req.GetFullTotalBytes())
+	}
 	m, _, err := g.s.sample()
 	if err != nil {
 		return nil, err

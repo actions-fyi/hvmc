@@ -184,6 +184,10 @@ func (f *fakePlatform) Describe() Labels {
 }
 
 func (f *fakePlatform) HandOverState(agent.Paths) error { return f.call("HandOverState") }
+func (f *fakePlatform) HoldKubelet(_ context.Context, unit string) error {
+	return f.call("HoldKubelet " + unit)
+}
+func (f *fakePlatform) ReleaseKubelet(context.Context) error { return f.call("ReleaseKubelet") }
 
 func (f *fakePlatform) FindPwsh() (string, error) {
 	if f.pwshErr != nil {

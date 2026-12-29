@@ -51,7 +51,9 @@ type UsageReader interface {
 
 // CapacityReader reads the memory capacity a node reports in its status.
 type CapacityReader interface {
-	MemoryCapacity(ctx context.Context, node string) (int64, error)
+	// MemoryCapacity returns the capacity and when kubelet last reported the
+	// node's status.
+	MemoryCapacity(ctx context.Context, node string) (int64, time.Time, error)
 }
 
 // WorkingSets are bytes by pod UID, as the kubelet reports it: a static pod
@@ -240,11 +242,11 @@ func (c *Collector) read(ctx context.Context, vm ledger.VMName, s *nodeState) er
 }
 
 func (c *Collector) readCapacity(ctx context.Context, vm ledger.VMName, s *nodeState) error {
-	n, err := c.o.Nodes.MemoryCapacity(ctx, s.node)
+	n, at, err := c.o.Nodes.MemoryCapacity(ctx, s.node)
 	if err != nil {
 		return fmt.Errorf("node capacity: %w", err)
 	}
-	c.o.Sink.Observe(ledger.Observation{NodeCapacity: &ledger.NodeCapacity{VM: vm, Bytes: n}})
+	c.o.Sink.Observe(ledger.Observation{NodeCapacity: &ledger.NodeCapacity{VM: vm, Bytes: n, ReportedAt: at}})
 	return nil
 }
 

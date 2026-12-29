@@ -109,6 +109,8 @@ type Labels struct {
 	// Firewall ends the summary of the rules enroll writes ("in the
 	// firewall"); RemoveFirewallRules is unenroll's step.
 	Firewall, RemoveFirewallRules string
+	// ReleaseKubelet is unenroll's step for --kubelet-unit.
+	ReleaseKubelet string
 	// Logs is where the service's log is, for a start that fails.
 	Logs string
 }
@@ -153,6 +155,11 @@ type Platform interface {
 	// the service's account, where the platform needs it (systemd's
 	// DynamicUser=).
 	HandOverState(paths agent.Paths) error
+	// HoldKubelet makes unit, which runs kubelet, wait for the VM's full size
+	// before it starts (DESIGN §4.8). ReleaseKubelet undoes it for every
+	// unit. Both are called only where Labels.ReleaseKubelet is set.
+	HoldKubelet(ctx context.Context, unit string) error
+	ReleaseKubelet(ctx context.Context) error
 }
 
 // ErrUnsupported is returned by NewPlatform where no service integration

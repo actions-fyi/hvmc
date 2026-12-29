@@ -254,7 +254,7 @@ func durationOr(d, def time.Duration) time.Duration {
 // a VM Unknown (guest agent); nothing is revoked. Transitions also emit
 // events and metrics. For the host agent it keeps PolicyInSync and proposes
 // the policy derived from HostConfig on mismatch; for every guest it records
-// offset(vm) on first contact; for every agent it renews the serving
+// offset(vm) on first contact and after every boot; for every agent it renews the serving
 // certificate when due.
 //
 // Configure sets the agents; Start runs the loops (leader only); Poll runs
@@ -266,7 +266,7 @@ type Tracker struct {
 	hc         *v1alpha1.HostConfig
 	staleAfter time.Duration
 	agents     map[string]*tracked
-	offsets    map[string]int64
+	offsets    map[string]Baseline
 	vms        map[string]VMInfo
 	prevVMs    map[string]VMInfo       // the VM list before vms
 	vmStamps   map[string]receiveStamp // per VM in the latest VM list
@@ -291,6 +291,7 @@ type tracked struct {
 	guestStamp receiveStamp
 	guestTotal int64
 	guestAt    time.Time
+	bootID     string
 	peer       *x509.Certificate
 	installed  *x509.Certificate
 	nextRotate time.Time
@@ -329,7 +330,7 @@ func NewTracker(opts TrackerOptions) *Tracker {
 	opts.setDefaults()
 	return &Tracker{
 		opts: opts, staleAfter: ledger.DefaultStaleAfter,
-		agents: map[string]*tracked{}, offsets: map[string]int64{}, vms: map[string]VMInfo{},
+		agents: map[string]*tracked{}, offsets: map[string]Baseline{}, vms: map[string]VMInfo{},
 		subs: map[uint64]chan struct{}{},
 	}
 }
@@ -589,7 +590,7 @@ func (t *Tracker) pollGuest(ctx context.Context, a *tracked, ep Endpoint) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, t.opts.CallTimeout)
 	defer cancel()
-	if m, err := g.GetMemory(ctx); err == nil {
+	if m, err := g.GetMemory(ctx, t.fullTotal(ep)); err == nil {
 		t.observeGuest(a, ep, m)
 	}
 }
@@ -725,6 +726,7 @@ func (t *Tracker) observeGuest(a *tracked, ep Endpoint, m GuestMemory) {
 	t.observeLocked(ledger.Observation{Guest: m.Observation(ep.VM)})
 	a.dataAt = later(a.dataAt, m.ObservedAt)
 	if !m.ObservedAt.Before(a.guestAt) {
+		t.bootLocked(a, ep, m.BootID)
 		a.guestTotal, a.guestAt = m.Total, m.ObservedAt
 	}
 	t.seenLocked(a, m.Agent.Version)
@@ -748,8 +750,59 @@ func later(a, b time.Time) time.Time {
 	return a
 }
 
-// tryOffsetLocked records offset(vm) = assigned − guest total once, from a
-// fresh guest reading taken between two fresh host readings of the running
+// bootLocked drops the offset of a VM that booted since the last reading: the
+// kernel's reservations depend on the size the VM boots with (DESIGN §4.4).
+func (t *Tracker) bootLocked(a *tracked, ep Endpoint, id string) {
+	if id == "" || id == a.bootID {
+		return
+	}
+	first := a.bootID == ""
+	a.bootID = id
+	if first {
+		return
+	}
+	delete(t.offsets, ep.Name)
+	t.observeLocked(ledger.Observation{Offset: &ledger.Offset{VM: ledger.VMName(ep.VM), Unknown: true}})
+}
+
+func (t *Tracker) vmSpecLocked(name string) *v1alpha1.VMSpec {
+	if t.hc == nil {
+		return nil
+	}
+	for i := range t.hc.Spec.VMs {
+		if vm := &t.hc.Spec.VMs[i]; vm.Name == name {
+			return vm
+		}
+	}
+	return nil
+}
+
+// fullTotal is what the guest agent needs to hold back kubelet until its VM
+// has its full size (DESIGN §4.8): 0 for a VM without a ceiling, nil while the
+// VM's offset is not known.
+func (t *Tracker) fullTotal(ep Endpoint) *int64 {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	vm := t.vmSpecLocked(ep.VM)
+	if vm == nil {
+		return nil
+	}
+	if vm.Node == "" || vm.GuestOS != v1alpha1.GuestOSLinux || vm.Mode != v1alpha1.VMModeStatic || vm.Policy == nil {
+		return new(int64(0))
+	}
+	b, ok := t.offsets[ep.Name]
+	if !ok {
+		return nil
+	}
+	step := ledger.DefaultStep
+	if t.hc.Spec.Step != nil {
+		step = t.hc.Spec.Step.Value()
+	}
+	return new(b.ExpectedTotal(vm.Policy.Max.Value(), step))
+}
+
+// tryOffsetLocked records offset(vm) = assigned − guest total once per boot,
+// from a fresh guest reading taken between two fresh host readings of the running
 // VM that report the same assigned memory. Readings that are merely fresh
 // could straddle a resize and bake a whole step into the offset.
 func (t *Tracker) tryOffsetLocked(name string) {
@@ -769,7 +822,10 @@ func (t *Tracker) tryOffsetLocked(name string) {
 		return
 	}
 	off := Offset(v.Assigned, a.guestTotal)
-	t.offsets[name] = off
+	spec := t.vmSpecLocked(a.ep.VM)
+	t.offsets[name] = Baseline{
+		Offset: off, Assigned: v.Assigned, Linux: spec != nil && spec.GuestOS == v1alpha1.GuestOSLinux,
+	}
 	t.observeLocked(ledger.Observation{Offset: &ledger.Offset{VM: ledger.VMName(a.ep.VM), Bytes: off}})
 }
 
@@ -777,10 +833,9 @@ func (t *Tracker) freshLocked(now, at time.Time) bool {
 	return !at.IsZero() && now.Sub(at) <= t.staleAfter
 }
 
-// Offset returns offset(vm) as recorded on first contact (DESIGN §4.4):
-// the VM's assigned memory minus its guest's total. The grant executor
-// verifies a grow with Verified(guestTotal, newAssigned, offset, step).
-func (t *Tracker) Offset(vm string) (int64, bool) {
+// Baseline returns offset(vm) as recorded last (DESIGN §4.4) and the size it
+// was measured at. Its Verified method verifies a grow.
+func (t *Tracker) Baseline(vm string) (Baseline, bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	o, ok := t.offsets[vm]

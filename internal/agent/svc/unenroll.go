@@ -26,7 +26,8 @@ type UnenrollOptions struct {
 }
 
 // Unenroll reverses Enroll (DESIGN §4.5): it stops the service and removes
-// the service account from Hyper-V Administrators, the firewall rules and,
+// the service account from Hyper-V Administrators, the firewall rules, the
+// drop-in of --kubelet-unit and,
 // unless KeepState, the enrollment and the agent's state. The service and
 // the binary belong to the hvmc package, which removes them. Unenroll runs
 // every step even when one fails and returns the errors joined.
@@ -43,6 +44,7 @@ func Unenroll(ctx context.Context, p Platform, o UnenrollOptions) error {
 		{"Stopped the service", func() error { return stopIfRunning(ctx, p) }},
 		{l.RemoveHyperVAdmin, p.RemoveHyperVAdmin},
 		{l.RemoveFirewallRules, p.RemoveFirewallRules},
+		{l.ReleaseKubelet, func() error { return p.ReleaseKubelet(ctx) }},
 	}
 	if !o.KeepState {
 		steps = append(steps, step{"Removed the configuration and state in " + o.Paths.State, func() error { return removeState(o.Paths) }})
@@ -87,7 +89,7 @@ func removeState(paths agent.Paths) error {
 	var errs []error
 	errs = append(errs, removeOwn(filepath.Dir(paths.Config), filepath.Base(paths.Config)))
 	errs = append(errs, removeOwn(paths.State, filepath.Base(paths.CA()), filepath.Base(paths.Serving()),
-		filepath.Base(paths.PreviousServing()), filepath.Base(paths.PendingPolicy()), filepath.Base(paths.AuditLog())))
+		filepath.Base(paths.PreviousServing()), filepath.Base(paths.PendingPolicy()), filepath.Base(paths.AuditLog()), filepath.Base(paths.FullTotal())))
 	if paths.Logs != "" {
 		errs = append(errs, removeOwn(paths.Logs, logFile), removeEmptyDir(paths.Logs))
 	}

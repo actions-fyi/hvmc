@@ -187,6 +187,15 @@ func (s *Sim) GuestMemory(name string) (*agentv1.GuestMemory, bool) {
 	return s.liveMemoryLocked(g, s.clock.Now()), true
 }
 
+// FullTotal returns the last full_total_bytes the named guest agent received;
+// false if none.
+func (s *Sim) FullTotal(name string) (int64, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n, ok := s.fullTotals[name]
+	return n, ok
+}
+
 // CallCount returns how often method (e.g. "ProposePolicy") was called on
 // the named agent, including failed calls.
 func (s *Sim) CallCount(agent, method string) int {

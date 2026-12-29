@@ -41,6 +41,9 @@ type EnrollOptions struct {
 	Agent, Enroll, Token, CASHA256 string
 	// RootCAs verify the enrollment endpoint; nil means the system roots.
 	RootCAs *x509.CertPool
+	// KubeletUnit is the systemd unit that runs kubelet, if the package ships
+	// no drop-in for it (DESIGN §4.5); empty leaves the machine as it is.
+	KubeletUnit string
 	// Paths are the agent's files; Defaults the platform's. The packaged
 	// service reads the defaults only, so other paths get the files and
 	// nothing else.
@@ -115,6 +118,9 @@ func Enroll(ctx context.Context, p Platform, o EnrollOptions) error {
 	if err := configureMachine(p, pl, cfg, out); err != nil {
 		return err
 	}
+	if err := holdKubelet(ctx, p, o.KubeletUnit, out); err != nil {
+		return err
+	}
 	out.f("Starting the service...\n")
 	if err := p.StartService(ctx); err != nil {
 		return fmt.Errorf("start service %s: %w", ServiceName, err)
@@ -123,6 +129,19 @@ func Enroll(ctx context.Context, p Platform, o EnrollOptions) error {
 		return err
 	}
 	return out.err
+}
+
+// holdKubelet makes the unit of --kubelet-unit, if given, wait for the VM's
+// full size.
+func holdKubelet(ctx context.Context, p Platform, unit string, out *printer) error {
+	if unit == "" {
+		return nil
+	}
+	if err := p.HoldKubelet(ctx, unit); err != nil {
+		return fmt.Errorf("--kubelet-unit %s: %w", unit, err)
+	}
+	out.f("%s waits for the VM's full size before it starts.\n", unit)
+	return nil
 }
 
 func (o *EnrollOptions) defaults() {
@@ -157,6 +176,11 @@ func prepare(p Platform, o EnrollOptions) (plan, error) {
 	if pl.service, err = packagedService(p, o.Paths, o.Defaults); err != nil {
 		return plan{}, err
 	}
+	if o.KubeletUnit != "" {
+		if err := checkKubeletUnit(p, o.KubeletUnit, pl); err != nil {
+			return plan{}, err
+		}
+	}
 	if !pl.service {
 		if !pl.enroll {
 			return plan{}, fmt.Errorf("%w: nothing to do: the machine is enrolled and the hvmc service is not installed%s",
@@ -166,6 +190,26 @@ func prepare(p Platform, o EnrollOptions) (plan, error) {
 	}
 	return pl, checkMachine(p, pl.role)
 }
+
+// checkKubeletUnit refuses a unit name that is not one, before anything is
+// changed: it becomes part of a path.
+func checkKubeletUnit(p Platform, unit string, pl plan) error {
+	switch name, ok := strings.CutSuffix(unit, ".service"); {
+	case pl.role != agent.RoleGuest:
+		return fmt.Errorf("%w: --kubelet-unit is for the guest role", ErrUsage)
+	case !pl.service:
+		return fmt.Errorf("%w: --kubelet-unit needs the installed hvmc service", ErrUsage)
+	case p.Describe().ReleaseKubelet == "":
+		return fmt.Errorf("%w: --kubelet-unit is for Linux nodes", ErrUsage)
+	case !ok || name == "" || strings.Trim(name, unitNameChars) != "":
+		return fmt.Errorf("%w: --kubelet-unit %q is not the name of a systemd service", ErrUsage, unit)
+	}
+	return nil
+}
+
+// unitNameChars are the characters of systemd unit names, without the
+// backslash of escaped names.
+const unitNameChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-_.@"
 
 // planEnrollment checks the enrollment flags, or without them the
 // machine's enrollment, and returns the role.

@@ -17,7 +17,8 @@ type ShrinkReservation struct {
 
 // ReserveShrink reserves a shrink of a static VM towards target. The target is
 // raised to floor(vm) and policy.min and quantized up to step; it is never
-// below floor. ErrNothingToShrink is returned when that leaves nothing to
+// below floor. ErrKubeletStarting is returned while kubelet on the VM needs its
+// full size (§4.8), ErrNothingToShrink when that leaves nothing to
 // shrink.
 func (l *Ledger) ReserveShrink(vm VMName, target int64) (ShrinkReservation, error) {
 	l.mu.Lock()
@@ -35,6 +36,8 @@ func (l *Ledger) ReserveShrink(vm VMName, target int64) (ShrinkReservation, erro
 		return ShrinkReservation{}, fmt.Errorf("%w: %s is %s", ErrVMUnknown, vm, q.state)
 	case q.podData == PodDataStale:
 		return ShrinkReservation{}, fmt.Errorf("%w: %s has stale pod data", ErrVMUnknown, vm)
+	case q.kubeletStarting:
+		return ShrinkReservation{}, fmt.Errorf("%w: %s", ErrKubeletStarting, vm)
 	case q.busy:
 		return ShrinkReservation{}, fmt.Errorf("%w: %s", ErrVMBusy, vm)
 	}

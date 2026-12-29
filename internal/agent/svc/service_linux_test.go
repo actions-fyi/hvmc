@@ -34,7 +34,11 @@ import (
 	"time"
 
 	"github.com/actions-fyi/hvmc/internal/agent"
+	"github.com/actions-fyi/hvmc/internal/agent/guest"
 )
+
+// kubeletUnit stands in for the unit that runs kubelet.
+const kubeletUnit = "hvmc-servicetest-kubelet.service"
 
 const dropInDir = "/etc/systemd/system/" + UnitName + ".d"
 
@@ -52,6 +56,8 @@ func TestServiceRoundTrip(t *testing.T) {
 	p := pl.(*linuxPlatform)
 	t.Cleanup(func() {
 		_ = os.RemoveAll(dropInDir)
+		_ = exec.Command("systemctl", "stop", kubeletUnit).Run()
+		_ = os.Remove("/run/systemd/system/" + kubeletUnit)
 		if out, err := exec.Command("dpkg", "--purge", "hvmc").CombinedOutput(); err != nil {
 			t.Errorf("cleanup: dpkg --purge: %v\n%s", err, out)
 		}
@@ -104,6 +110,7 @@ func TestServiceRoundTrip(t *testing.T) {
 	}
 	checkEnrolled(t, p, paths)
 
+	checkKubeletWaits(t, p, paths)
 	checkUpgrade(t, p, upgrade, paths, ep.used.Load)
 	checkRemove(t, p, paths, ufwBefore)
 }
@@ -133,6 +140,7 @@ func checkPackaged(t *testing.T, p *linuxPlatform) {
 	t.Helper()
 	checkMode(t, LinuxBinaryPath, 0o755, 0)
 	checkMode(t, UnitPath, 0o644, 0)
+	checkMode(t, packagedDropIn, 0o644, 0)
 	if props := unitProps(t, p); props["UnitFileState"] != "enabled" || props["FragmentPath"] != UnitPath {
 		t.Errorf("unit file state %v at %v, want enabled at %s", props["UnitFileState"], props["FragmentPath"], UnitPath)
 	}
@@ -411,6 +419,69 @@ func checkWatchdog(t *testing.T, p *linuxPlatform) {
 	}
 }
 
+// checkKubeletWaits: a unit given to --kubelet-unit starts at once while the VM
+// has no full size to restore, and waits for the agent's answer otherwise.
+// This is the socket between root and the agent's dynamic user.
+func checkKubeletWaits(t *testing.T, p *linuxPlatform, paths agent.Paths) {
+	t.Helper()
+	unit := "[Service]\nType=oneshot\nRemainAfterExit=yes\nTimeoutStartSec=0\nExecStart=/bin/true\n"
+	if err := os.WriteFile("/run/systemd/system/"+kubeletUnit, []byte(unit), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Without the enrollment flags enroll only sets the machine up again.
+	if err := Enroll(context.Background(), p, EnrollOptions{Paths: paths, Defaults: paths, KubeletUnit: kubeletUnit, Out: testWriter{t}}); err != nil {
+		t.Fatalf("enroll --kubelet-unit: %v", err)
+	}
+	pid := checkEnrolled(t, p, paths)
+	uid := processUID(t, pid)
+	checkMode(t, "/run/hvmc/", 0o700, uid)
+	checkMode(t, guest.SocketPath, 0o600, uid)
+	systemctl := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command("systemctl", args...).CombinedOutput(); err != nil {
+			t.Fatalf("systemctl %v: %v\n%s", args, err, out)
+		}
+	}
+	said := func(want string) {
+		t.Helper()
+		out, err := exec.Command("journalctl", "-u", kubeletUnit, "--no-pager", "-o", "cat").CombinedOutput()
+		if err != nil || !strings.Contains(string(out), want) {
+			t.Errorf("journal of %s (%v) lacks %q:\n%s", kubeletUnit, err, want, out)
+		}
+	}
+	systemctl("start", kubeletUnit)
+	said("no full size to restore")
+	systemctl("stop", kubeletUnit)
+
+	// A full size no machine has, as if the coordinator had sent it.
+	if err := os.WriteFile(paths.FullTotal(), []byte("1000000000000000\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.HandOverState(paths); err != nil {
+		t.Fatal(err)
+	}
+	systemctl("restart", UnitName)
+	systemctl("start", "--no-block", kubeletUnit)
+	time.Sleep(3 * time.Second)
+	if out, _ := exec.Command("systemctl", "is-active", kubeletUnit).Output(); strings.TrimSpace(string(out)) != "activating" {
+		t.Errorf("%s is %q while the VM is too small, want activating", kubeletUnit, out)
+	}
+	// The agent going away does not keep kubelet down.
+	systemctl("restart", UnitName)
+	err := waitUntil(context.Background(), agent.SystemClock(), time.Minute, "kubelet's unit", func() (bool, error) {
+		out, _ := exec.Command("systemctl", "is-active", kubeletUnit).Output()
+		return strings.TrimSpace(string(out)) == "active", nil
+	})
+	if err != nil {
+		t.Error(err)
+	}
+	said("kubelet starts anyway")
+	if err := os.Remove(paths.FullTotal()); err != nil {
+		t.Error(err)
+	}
+	systemctl("restart", UnitName)
+}
+
 func readFiles(t *testing.T, files ...string) []string {
 	t.Helper()
 	out := make([]string, len(files))
@@ -465,7 +536,7 @@ func checkRemoved(t *testing.T, p *linuxPlatform, ufwBefore [][]string) {
 	if state, _, err := p.ServiceState(); err != nil || state != NotInstalled {
 		t.Errorf("service %s, %v; want not installed", state, err)
 	}
-	for _, f := range []string{UnitPath, LinuxBinaryPath} {
+	for _, f := range []string{UnitPath, LinuxBinaryPath, packagedDropIn, filepath.Join(systemUnits, kubeletUnit+".d")} {
 		if _, err := os.Lstat(f); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("%s: %v, want removed", f, err)
 		}

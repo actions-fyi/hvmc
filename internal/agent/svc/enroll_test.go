@@ -321,6 +321,46 @@ func TestEnrollStepFails(t *testing.T) {
 	checkCalls(t, p, "HandOverState", "SetFirewallRules")
 }
 
+func TestEnrollKubeletUnit(t *testing.T) {
+	node := func() *fakePlatform {
+		p := newFakePlatform()
+		p.labels = &Labels{Firewall: "in ufw", RemoveFirewallRules: "Removed the ufw rules", ReleaseKubelet: "Removed the drop-in"}
+		return p
+	}
+	e := newEnrollEnv(t, http.StatusOK)
+	p := node()
+	o := e.options(agent.RoleGuest, "")
+	o.KubeletUnit = "k3s-agent.service"
+	if err := Enroll(testCtx(t), p, o); err != nil {
+		t.Fatalf("Enroll: %v\n%s", err, e.out)
+	}
+	checkCalls(t, p, "HandOverState", "SetFirewallRules", "HoldKubelet k3s-agent.service", "StartService")
+
+	windows := newFakePlatform()
+	absent := node()
+	absent.state = NotInstalled
+	for _, tc := range []struct {
+		name, unit string
+		role       agent.Role
+		p          *fakePlatform
+	}{
+		{"host role", "k3s-agent.service", agent.RoleHost, node()},
+		{"Windows", "k3s-agent.service", agent.RoleGuest, windows},
+		{"no service", "k3s-agent.service", agent.RoleGuest, absent},
+		{"not a service", "k3s-agent", agent.RoleGuest, node()},
+		{"a path", "../k3s-agent.service", agent.RoleGuest, node()},
+	} {
+		o := newEnrollEnv(t, http.StatusOK).options(tc.role, "")
+		o.KubeletUnit = tc.unit
+		if err := Enroll(testCtx(t), tc.p, o); !errors.Is(err, ErrUsage) || !strings.Contains(err.Error(), "--kubelet-unit") {
+			t.Errorf("%s: %v", tc.name, err)
+		}
+		if calls := tc.p.recorded(); len(calls) != 0 {
+			t.Errorf("%s: changed the machine: %v", tc.name, calls)
+		}
+	}
+}
+
 // TestEnrollRefusesBrokenEnrollment: without the flags, part of an
 // enrollment, or an invalid one, is not kept.
 func TestEnrollRefusesBrokenEnrollment(t *testing.T) {

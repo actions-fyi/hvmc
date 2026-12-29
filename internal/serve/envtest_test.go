@@ -233,7 +233,7 @@ func TestEnvtestCoordinator(t *testing.T) {
 	createPod(t, ns, "coord-b", nil)
 
 	a := start(t, ns, "coord-a")
-	waitClosed(t, a.rebuilt, 30*time.Second, "coord-a rebuilt")
+	waitClosed(t, a.rebuilt, "coord-a rebuilt")
 	if a.labelAtRebuild != "" {
 		t.Errorf("coord-a labelled %q before its ledger was rebuilt", a.labelAtRebuild)
 	}
@@ -267,7 +267,7 @@ func TestEnvtestCoordinator(t *testing.T) {
 	// Failover: coord-b takes over, rebuilds and only then labels its pod;
 	// coord-a's label is gone.
 	a.stop()
-	waitClosed(t, b.rebuilt, 30*time.Second, "coord-b rebuilt")
+	waitClosed(t, b.rebuilt, "coord-b rebuilt")
 	if b.labelAtRebuild != "" {
 		t.Errorf("coord-b labelled %q before its ledger was rebuilt", b.labelAtRebuild)
 	}
@@ -353,7 +353,7 @@ func TestEnvtestStaleLeaderLabel(t *testing.T) {
 	createPod(t, ns, "coord-a", nil)
 
 	a := start(t, ns, "coord-a")
-	waitClosed(t, a.rebuilt, 30*time.Second, "coord-a rebuilt")
+	waitClosed(t, a.rebuilt, "coord-a rebuilt")
 	if got := podLabel(t, ns, "crashed"); got != "" {
 		t.Errorf("crashed pod still labelled %q when the new leader had rebuilt", got)
 	}
@@ -456,11 +456,11 @@ func eventually(t *testing.T, timeout time.Duration, what string, cond func() (b
 	t.Fatalf("timed out waiting for %s (last error: %v)", what, lastErr)
 }
 
-func waitClosed(t *testing.T, ch <-chan struct{}, timeout time.Duration, what string) {
+func waitClosed(t *testing.T, ch <-chan struct{}, what string) {
 	t.Helper()
 	select {
 	case <-ch:
-	case <-time.After(timeout):
+	case <-time.After(30 * time.Second):
 		t.Fatalf("timed out waiting for %s", what)
 	}
 }

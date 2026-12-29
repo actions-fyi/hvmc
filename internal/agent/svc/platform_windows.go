@@ -63,6 +63,12 @@ func (*winPlatform) Describe() Labels { return windowsLabels() }
 // service account access (internal/fileacl).
 func (*winPlatform) HandOverState(agent.Paths) error { return nil }
 
+// HoldKubelet is for Linux nodes: a Windows kubelet does not wait.
+func (*winPlatform) HoldKubelet(context.Context, string) error { return ErrUnsupported }
+
+// ReleaseKubelet has nothing to undo.
+func (*winPlatform) ReleaseKubelet(context.Context) error { return nil }
+
 // BinaryPath is %ProgramFiles%\hvmc\hvmc.exe, where the MSI installs it.
 func (*winPlatform) BinaryPath() string {
 	pf := os.Getenv("ProgramFiles")

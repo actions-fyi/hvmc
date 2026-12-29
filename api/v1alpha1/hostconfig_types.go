@@ -99,6 +99,18 @@ const (
 	// with a node: True while kubelet can use less than policy.max because it
 	// started when the VM was smaller (DESIGN §3.1).
 	ConditionKubeletCapacityStale = "KubeletCapacityStale"
+	// ConditionDynamicMemoryEnabled is set on the entry of a fixed or static
+	// VM once the host reported it: True while Hyper-V Dynamic Memory is on,
+	// so the size of the VM is not hvmc's alone (DESIGN §4.2).
+	ConditionDynamicMemoryEnabled = "DynamicMemoryEnabled"
+)
+
+// Reasons of the DynamicMemoryEnabled condition.
+const (
+	// ReasonDynamicMemoryEnabled: the VM's mode needs Dynamic Memory off.
+	ReasonDynamicMemoryEnabled = "DynamicMemoryEnabled"
+	// ReasonDynamicMemoryDisabled: the VM has static memory.
+	ReasonDynamicMemoryDisabled = "DynamicMemoryDisabled"
 )
 
 // Reasons of the KubeletCapacityStale condition.
@@ -507,7 +519,8 @@ type VMStatus struct {
 	// +optional
 	State VMState `json:"state,omitempty"`
 	// conditions of the VM: PageFileEnabled (Windows VMs), PodDataFresh (VMs
-	// with a node), KubeletCapacityStale (static Linux VMs with a node).
+	// with a node), KubeletCapacityStale (static Linux VMs with a node),
+	// DynamicMemoryEnabled (fixed and static VMs).
 	// +optional
 	// +listType=map
 	// +listMapKey=type

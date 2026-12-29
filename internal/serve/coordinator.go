@@ -2,6 +2,7 @@ package serve
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -30,6 +31,7 @@ import (
 	"github.com/actions-fyi/hvmc/api/v1alpha1"
 	"github.com/actions-fyi/hvmc/internal/agentclient"
 	"github.com/actions-fyi/hvmc/internal/controllers"
+	"github.com/actions-fyi/hvmc/internal/grant"
 	"github.com/actions-fyi/hvmc/internal/hostconfig"
 	"github.com/actions-fyi/hvmc/internal/ledger"
 	"github.com/actions-fyi/hvmc/internal/pki"
@@ -275,6 +277,16 @@ type prepared struct {
 	podWatch   *podstats.Watch // nil with dev fake agents
 }
 
+// hostAgent returns the client of the host agent HostConfig declares.
+func (p *prepared) hostAgent() (agentclient.Host, error) {
+	for _, a := range p.tracker.Statuses() {
+		if a.Role == agentclient.RoleHost {
+			return p.pool.Host(a.Name)
+		}
+	}
+	return nil, errors.New("HostConfig declares no host agent")
+}
+
 // podData observes the pods on the nodes: podstats.Collector, or devPods with
 // the dev fake agents.
 type podData interface {
@@ -417,7 +429,8 @@ func (l *leader) run(ctx context.Context, log logr.Logger, p *prepared, led *led
 	defer wg.Wait()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	runnables := []manager.Runnable{p.tracker, p.podData, entries, status, p.clientCert}
+	ceilings := &grant.Ceilings{Ledger: led, Host: p.hostAgent, Log: log.WithName("ceilings")}
+	runnables := []manager.Runnable{p.tracker, p.podData, entries, status, p.clientCert, ceilings}
 	if c.dev != nil {
 		runnables = append(runnables, manager.RunnableFunc(l.devLoop))
 	}

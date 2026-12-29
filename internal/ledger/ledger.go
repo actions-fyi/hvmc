@@ -5,7 +5,8 @@
 // One mutex guards all state; every method returns without blocking on
 // anything but that mutex. Resizes follow reserve → act → commit (§3.2): the
 // ledger provides the transitions (Reserve, MarkResizing, Commit, Rollback,
-// ReserveShrink, CommitShrink); the grant executor does the I/O between them.
+// ReserveShrink, CommitShrink,
+// ReserveCeiling, CommitCeiling); the grant executor does the I/O between them.
 package ledger
 
 import (
@@ -46,6 +47,8 @@ type Observation struct {
 type NodeCapacity struct {
 	VM    VMName
 	Bytes int64
+	// ReportedAt is when kubelet last reported the node's status.
+	ReportedAt time.Time
 }
 
 // Offset is offset(vm) = assigned − guest total (DESIGN §4.4). The last one
@@ -53,6 +56,9 @@ type NodeCapacity struct {
 type Offset struct {
 	VM    VMName
 	Bytes int64
+	// Unknown drops the last offset: the VM booted, and the offset of the new
+	// boot is not measured yet.
+	Unknown bool
 }
 
 // HostObservation is the host agent's GetHost result.
@@ -87,6 +93,9 @@ type GuestObservation struct {
 	Available       int64
 	CommitLimit     int64
 	CommitAvailable int64
+	// KubeletStarting: kubelet on the VM is about to start and waits for the
+	// VM's full size (§4.8).
+	KubeletStarting bool
 	ObservedAt      time.Time
 }
 
@@ -173,13 +182,17 @@ type vmState struct {
 	// fresh, or the larger set a stale observation has raised them to.
 	heldPods []PodUsage
 	// nodeCapacity is 0 and offset nil until observed.
-	nodeCapacity int64
-	offset       *int64
+	nodeCapacity   int64
+	nodeReportedAt time.Time
+	offset         *int64
+	// kubeletStart is the last reading that said kubelet is starting.
+	kubeletStart time.Time
 	// hold keeps a possibly applied grow counted until the VM is observed
 	// after holdSince.
 	holdTarget int64
 	holdSince  time.Time
 	shrink     *ShrinkReservation
+	ceiling    *CeilingReservation
 }
 
 func (v *vmState) addHold(target int64, now time.Time) {
@@ -276,10 +289,15 @@ func (l *Ledger) observe(o Observation) {
 		l.observePods(o.Pods)
 	}
 	if o.NodeCapacity != nil {
-		l.vm(o.NodeCapacity.VM).nodeCapacity = o.NodeCapacity.Bytes
+		v := l.vm(o.NodeCapacity.VM)
+		v.nodeCapacity, v.nodeReportedAt = o.NodeCapacity.Bytes, o.NodeCapacity.ReportedAt
 	}
 	if o.Offset != nil {
-		l.vm(o.Offset.VM).offset = new(o.Offset.Bytes)
+		v := l.vm(o.Offset.VM)
+		v.offset = nil
+		if !o.Offset.Unknown {
+			v.offset = new(o.Offset.Bytes)
+		}
 	}
 }
 
@@ -301,7 +319,7 @@ func (l *Ledger) forgetUnlisted(listed map[VMName]bool) {
 			continue
 		}
 		v.hostSeen, v.assigned, v.startup, v.dynamic = false, 0, 0, nil
-		if v.guest == nil && v.pods == nil && v.shrink == nil && v.holdTarget == 0 && v.nodeCapacity == 0 && v.offset == nil {
+		if v.guest == nil && v.pods == nil && v.shrink == nil && v.ceiling == nil && v.holdTarget == 0 && v.nodeCapacity == 0 && v.offset == nil {
 			delete(l.vms, name)
 		}
 	}
@@ -313,6 +331,9 @@ func (l *Ledger) observeGuest(g *GuestObservation) {
 	if v.guest == nil || !g.ObservedAt.Before(v.guest.ObservedAt) {
 		cp := *g
 		v.guest = &cp
+		if g.KubeletStarting {
+			v.kubeletStart = g.ObservedAt
+		}
 		l.holdNonPodUsed(v)
 	}
 }

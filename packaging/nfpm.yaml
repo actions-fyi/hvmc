@@ -21,6 +21,12 @@ contents:
     dst: /usr/lib/systemd/system/hvmc-agent.service
     file_info:
       mode: 0644
+  # Holds back kubelet on an RKE2 worker until its VM has its full size; the
+  # same file `enroll --kubelet-unit` writes for other units (DESIGN §4.8).
+  - src: internal/agent/svc/10-hvmc.conf
+    dst: /usr/lib/systemd/system/rke2-agent.service.d/10-hvmc.conf
+    file_info:
+      mode: 0644
 scripts:
   postinstall: packaging/deb/postinst
   preremove: packaging/deb/prerm

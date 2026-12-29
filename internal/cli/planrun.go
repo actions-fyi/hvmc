@@ -66,7 +66,7 @@ func buildPlan(ctx context.Context, cfg ledger.Config, pf *planFile, now time.Ti
 		if vm.Node != "" {
 			led.Observe(serve.ScenarioPods(&pf.Scenario, vm.Name, now))
 			if vm.Policy != nil {
-				led.Observe(serve.ScenarioCapacity(&pf.Scenario, vm.Name, vm.Policy.Max))
+				led.Observe(serve.ScenarioCapacity(&pf.Scenario, vm.Name, vm.Policy.Max, clk.Now()))
 			}
 		}
 	}
@@ -255,6 +255,7 @@ func (r *reader) readGuest(ctx context.Context, a agentConn) {
 		Available:       m.GetAvailableBytes(),
 		CommitLimit:     m.GetCommitLimitBytes(),
 		CommitAvailable: m.GetCommitAvailableBytes(),
+		KubeletStarting: m.GetKubeletStarting(),
 		ObservedAt:      m.GetObservedAt().AsTime(),
 	}})
 }

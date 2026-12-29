@@ -29,6 +29,7 @@ func newAgentCommand(e env) *cobra.Command {
 		newAgentUnenrollCommand(e),
 		newAgentStatusCommand(e),
 		newAgentConfigureServiceCommand(e),
+		newAgentWaitCeilingCommand(),
 		group("policy", "Manage the host agent's local write policy",
 			newAgentPolicySyncCommand(),
 		),

@@ -88,10 +88,21 @@ type sim struct {
 }
 
 func (l *Ledger) newSim(c *calc) *sim {
-	return &sim{
+	s := &sim{
 		l: l, c: c, queue: l.queue(), budget: c.pool, consumed: map[VMName]int64{}, granted: map[VMName]int64{},
 		candLocked: map[VMName]bool{}, vmLocked: map[VMName]bool{},
 	}
+	// Grows for a starting kubelet come before every request (§4.8).
+	for _, name := range c.names {
+		switch need := c.vms[name].ceilingNeed; {
+		case need <= 0:
+		case fitsOf(need, s.budget):
+			s.budget -= need
+		default:
+			s.poolLocked = true
+		}
+	}
+	return s
 }
 
 func (s *sim) sharesLocked(cands []VMName) bool {
@@ -174,7 +185,7 @@ func (s *sim) fit(le *lease, vm VMName, cands []VMName) Fit {
 		f.Reason = ReasonQueued
 	case q.state != VMReady:
 		f.Reason = ReasonVMUnknown
-	case q.busy:
+	case q.busy || q.ceilingNeed > 0:
 		f.Reason = ReasonVMBusy
 	case q.cfg.Policy != nil && q.cfg.Policy.Max > 0 && q.assigned+f.Delta > q.cfg.Policy.Max:
 		f.Reason = ReasonExceedsMax
