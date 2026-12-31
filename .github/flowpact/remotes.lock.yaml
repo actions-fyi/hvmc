@@ -433,8 +433,8 @@ remotes:
         security-events: write
         contents: read
         actions: read
-  actions-fyi/sync-workflows/.github/workflows/_workflow-sync-dispatch.yml@v0.17.0:
-    sha: 8d83f3182b99224f90d5cf2546399372e79db6fd
+  actions-fyi/sync-workflows/.github/workflows/_workflow-sync-dispatch.yml@v0.17.1:
+    sha: 6c7bdc91200543cfe3d5fc919fd6f2bdb3ae0a82
     kind: workflow
     inputs:
       event-type:
@@ -443,8 +443,8 @@ remotes:
     jobPermissions:
       dispatch:
         id-token: write
-  actions-fyi/sync-workflows/.github/workflows/_workflow-sync.yml@v0.17.0:
-    sha: 8d83f3182b99224f90d5cf2546399372e79db6fd
+  actions-fyi/sync-workflows/.github/workflows/_workflow-sync.yml@v0.17.1:
+    sha: 6c7bdc91200543cfe3d5fc919fd6f2bdb3ae0a82
     kind: workflow
     inputs:
       dry-run:
